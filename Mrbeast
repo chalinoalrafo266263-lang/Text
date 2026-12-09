@@ -1,11 +1,14 @@
 --[[═══════════════════════════════════════════════════════════════════
-  🏝️ ISLA MRBEAST HUB v2.0 — Menú WindUI
+  🏝️ ISLA MRBEAST HUB v3.0 — Menú WindUI
   Juego: Escape de la isla de Mrbeast (por ATYS 1) — Roblox
   Novedades v2.0: MODO ANTI-LAG (cachés de escaneo) · KILL AURA melee ·
   AUTO TALAR completo (tala → recoge TODA la madera → TP a la fogata →
   la suelta al piso) · detección de misiones mejorada (ignora acentos y
   mayúsculas, entiende números escritos, detecta ítems de tu mochila) ·
   AUTO MAPA (recorre y desbloquea todas las zonas)
+  Novedades v3.0: PROTECCIÓN DE HERRAMIENTAS — al soltar la madera en la
+  fogata NUNCA se sueltan las armas melee ni el hacha de madera (ni el
+  pico ni otras herramientas); tampoco se cuentan como madera.
 
   ▸ Cómo usarlo:
     1. Entra al juego "Escape de la isla de Mrbeast".
@@ -145,6 +148,7 @@ local Config = {
     },
     WoodKeywords = { "wood", "madera", "log", "tronco", "tablon", "lena", "branch", "rama" },
     FogataKeywords = { "fogata", "campfire", "hoguera", "fire", "base" },
+    ProtectKeywords = { "hacha", "axe", "pico", "pickaxe", "pala", "shovel", "cuchillo", "knife", "espada", "sword" },
     ZoneKeywords = {
         "zone", "zona", "area", "region", "biome", "bioma",
         "camp", "campamento", "base", "forest", "bosque", "jungle",
@@ -860,24 +864,67 @@ local function findNearestTree(maxDist)
 end
 
 -- ── Madera: contar, recoger del suelo y llevarla a la fogata ──
+
+-- Herramientas que NUNCA se sueltan (armas melee, hacha, pico, pala...).
+-- Protege sobre todo el HACHA DE MADERA: su nombre contiene "madera",
+-- pero sin ella no funcionan el talar ni las misiones y si se suelta se bugea.
+local function isProtectedTool(toolName)
+    if matchesKeywords(toolName, Config.ProtectKeywords) then return true end
+    if matchesKeywords(toolName, Config.MeleeKeywords) then return true end
+    if matchesKeywords(toolName, Config.AxeKeywords) then return true end
+    for _, entry in ipairs(ItemDict) do
+        if #entry.Harvest > 0 and matchesKeywords(toolName, entry.Harvest) then
+            return true
+        end
+    end
+    return false
+end
+
+-- Madera de verdad: es madera Y no es una herramienta protegida
+local function isDroppableWood(toolName)
+    return matchesKeywords(toolName, Config.WoodKeywords)
+        and not isProtectedTool(toolName)
+end
+
+-- Cuenta SOLO madera real (el hacha de madera, las melee y herramientas no cuentan)
 local function countWood()
     local n = 0
     local char = LocalPlayer.Character
     if char then
         local t = char:FindFirstChildOfClass("Tool")
-        if t and matchesKeywords(t.Name, Config.WoodKeywords) then
+        if t and isDroppableWood(t.Name) then
             n = n + 1
         end
     end
     local backpack = LocalPlayer:FindFirstChildOfClass("Backpack")
     if backpack then
         for _, tool in ipairs(backpack:GetChildren()) do
-            if tool:IsA("Tool") and matchesKeywords(tool.Name, Config.WoodKeywords) then
+            if tool:IsA("Tool") and isDroppableWood(tool.Name) then
                 n = n + 1
             end
         end
     end
     return n
+end
+
+-- Primera pieza de madera que SÍ se puede soltar (nunca melee ni herramientas)
+local function findDroppableWood()
+    local char = LocalPlayer.Character
+    if char then
+        local t = char:FindFirstChildOfClass("Tool")
+        if t and isDroppableWood(t.Name) then
+            return t
+        end
+    end
+    local backpack = LocalPlayer:FindFirstChildOfClass("Backpack")
+    if backpack then
+        for _, tool in ipairs(backpack:GetChildren()) do
+            if tool:IsA("Tool") and isDroppableWood(tool.Name) then
+                return tool
+            end
+        end
+    end
+    return nil
 end
 
 local function findNearestWoodPrompt(maxDist)
@@ -896,7 +943,8 @@ local function findNearestWoodPrompt(maxDist)
     return nil, nil
 end
 
--- TP a la fogata y suelta TODA la madera al piso (así el ítem no se bugea)
+-- TP a la fogata y suelta SOLO la madera al piso (las armas melee, el
+-- hacha de madera y las herramientas de farmeo NUNCA se sueltan)
 local lastFogataNotify = 0
 
 local function deliverWoodToFogata()
@@ -913,7 +961,7 @@ local function deliverWoodToFogata()
 
     local dropped = 0
     for _ = 1, 40 do
-        local tool = findToolMatching(Config.WoodKeywords)
+        local tool = findDroppableWood()
         if not tool then break end
         local hum = getHumanoid()
         if not hum then break end
@@ -934,7 +982,8 @@ local function deliverWoodToFogata()
         end
         task.wait(0.35)
     end
-    notify("Auto Talar", "Madera soltada junto a la fogata: " .. tostring(dropped), "package")
+    notify("Auto Talar", "Madera soltada junto a la fogata: " .. tostring(dropped)
+        .. " (armas y herramientas protegidas)", "package")
     return true
 end
 
@@ -1671,7 +1720,7 @@ local Window = nil
 local okWindow, errWindow = pcall(function()
     Window = WindUI:CreateWindow({
         Title = "🏝️ Isla MrBeast Hub",
-        SubTitle = "Escape de la isla de Mrbeast • v2.0",
+        SubTitle = "Escape de la isla de Mrbeast • v3.0",
         Size = UDim2.fromOffset(winW, winH),
         Theme = "Dark",
         SideBarWidth = 180,
@@ -1931,7 +1980,7 @@ TabFarm:Input({
 
 TabFarm:Toggle({
     Title = "Llevar la madera a la fogata (y soltarla)",
-    Desc = "Tala hasta juntar la cantidad, recoge TODA la madera del suelo, TP a la fogata y la suelta al piso (así el ítem no se bugea).",
+    Desc = "Tala hasta juntar la cantidad, recoge TODA la madera del suelo, TP a la fogata y suelta SOLO la madera al piso (las armas melee y el hacha de madera NUNCA se sueltan).",
     Value = State.ChopDeliver,
     Callback = function(v) State.ChopDeliver = v end,
 })
@@ -1960,6 +2009,13 @@ TabFarm:Input({
     Value = table.concat(Config.FogataKeywords, ", "),
     Placeholder = "fogata, campfire...",
     Callback = function(text) Config.FogataKeywords = parseKeywords(text) end,
+})
+
+TabFarm:Input({
+    Title = "Herramientas protegidas (nunca se sueltan)",
+    Value = table.concat(Config.ProtectKeywords, ", "),
+    Placeholder = "hacha, axe, pico, pala...",
+    Callback = function(text) Config.ProtectKeywords = parseKeywords(text) end,
 })
 
 TabFarm:Section({ Title = "Combate (Kill Aura)" })
@@ -2435,7 +2491,7 @@ TabMisc:Button({
 local TabInfo = Window:Tab({ Title = "Info", Icon = "info" })
 
 TabInfo:Paragraph({
-    Title = "🏝️ Isla MrBeast Hub v2.0",
+    Title = "🏝️ Isla MrBeast Hub v3.0",
     Desc = "Menú WindUI para 'Escape de la isla de Mrbeast' (ATYS 1).\n\n"
         .. "Pestañas: Jugador · ESP · Auto-Farm (recoger, TALAR completo con fogata, "
         .. "KILL AURA, comer) · Misiones (pedido de MrBeast con detección mejorada) · "
@@ -2443,6 +2499,9 @@ TabInfo:Paragraph({
         .. "fullbright, FPS).\n\n"
         .. "Optimización: todos los escaneos usan una caché anti-lag, así que si algo "
         .. "tarda en detectarse espera unos segundos; si sigue con lag, revisa Utilidades.\n\n"
+        .. "Protección v3: al soltar la madera en la fogata NUNCA se sueltan las armas "
+        .. "melee, el hacha de madera ni las herramientas de farmeo (pico, pala...); "
+        .. "tampoco se cuentan como madera. Amplía la lista en Auto-Farm.\n\n"
         .. "Consejo: si el ESP o las misiones no detectan algo, abre la consola (F9), mira "
         .. "el nombre/texto real y añádelo a las palabras clave de la pestaña correspondiente.",
 })
