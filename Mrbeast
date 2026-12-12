@@ -1,1788 +1,547 @@
--- CHINO VOLANTE V41 | WORLD PASS 360: OBSTACULOS Y PAREDES INVISIBLES
--- Base EXACTA: V40. No cambia volante, bolita, camara, giro, Move Car,
--- hover de chasis + llantas, antiderrape, frenado ni controles de sliders.
--- Nueva clasificacion: carretera/piso debajo del coche conserva colision.
--- Mesas, sillas, paredes, vallas y objetos elevados no se confunden con suelo.
--- Detecta colliders invisibles CanQuery=false/CanCollide=true en una segunda pasada.
--- PHASE+ cubre mas piezas cercanas sin reducir velocidad ni frenar por proximidad.
--- LIMITES: no puede separar el piso de las paredes si son UN SOLO MeshPart;
--- Terrain y colisiones/vida calculadas por el servidor pueden seguir bloqueando.
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local TeleportService = game:GetService("TeleportService")
+local HttpService = game:GetService("HttpService")
 
-local Players = game:GetService('Players')
-local UserInputService = game:GetService('UserInputService')
-local RunService = game:GetService('RunService')
-local TweenService = game:GetService('TweenService')
-
-local MOVE_CAR_FALLBACK_SPEED = 95
-local MOVE_CAR_MAX_SPEED = 140
-local JOYSTICK_DIRECTION_DEADZONE_PX = 4
-local JOYSTICK_DIRECTION_RELEASE_PX = 2
-local TURN_FIXED_RESPONSIVENESS = 185
-local TURN_FIXED_MAX_ANGULAR_VELOCITY = 58
-local TURN_MAX_PHYSICAL_LEAD = math.rad(150)
-local MOVE_CAR_ACCEL_PER_SECOND = 180
-local MOVE_CAR_TURN_ACCEL_PER_SECOND = 150
-local MOVE_CAR_BRAKE_PER_SECOND = 780
-local MOVE_CAR_STOP_THRESHOLD = 2.0
-local MOVE_CAR_TURN_MIN_SPEED = 0.30
-local ANTI_DRIFT_MOTOR_SIDE_DECEL = 850
-local ANTI_DRIFT_SIDE_DAMPING = 23
-local ANTI_DRIFT_MAX_LATERAL_ACCEL = 390
-local ANTI_DRIFT_FORCE_RESPONSE = 42
-
-local HOVER_MIN_CLEARANCE = 0.00
-local HOVER_MAX_CLEARANCE = 6.00
-local HOVER_DEFAULT_CLEARANCE = 2.00
-local HOVER_UPDATE_INTERVAL = 0.05
-local HOVER_SEAT_SETTLE_SECONDS = 0.14
-local HOVER_SPRING = 73
-local HOVER_DAMPING = 31
-local HOVER_FORCE_RESPONSE = 16
-local HOVER_SLIDER_SMOOTHING = 5
-local HOVER_UP_ACCEL_LIMIT = 245
-local HOVER_DOWN_ACCEL_LIMIT = 110
-local HOVER_GROUND_STEP_LIMIT = 0.80
-local HOVER_MAX_SLOPE_EXTRA = 0.36
-local HOVER_SLOPE_BLEND = 6
+local VirtualInputManager = nil
+pcall(function() VirtualInputManager = game:GetService("VirtualInputManager") end)
+local VirtualUser = nil
+pcall(function() VirtualUser = game:GetService("VirtualUser") end)
+local GuiService = game:GetService("GuiService")
 
 local player = Players.LocalPlayer
-local playerGui = player:WaitForChild('PlayerGui')
-local environment = ((type(getgenv) == 'function') and getgenv()) or _G
-local hoverExtraClearance = math.clamp(
-    tonumber(environment.CHINO_STICK_HOVER_HEIGHT) or HOVER_DEFAULT_CLEARANCE,
-    HOVER_MIN_CLEARANCE, HOVER_MAX_CLEARANCE)
-local VERTICAL_MIN, VERTICAL_MAX = 0.24, 0.86
-local verticalSetting = math.clamp(tonumber(environment.CHINO_STICK_VERTICAL_SETTING) or 0.21, 0, 1)
-local joystickYScale = math.clamp(VERTICAL_MAX - verticalSetting * (VERTICAL_MAX - VERTICAL_MIN) - 0.055, 0.22, 0.82)
+if not player then return end
+local playerGui = player:WaitForChild("PlayerGui", 10)
+if not playerGui then return end
 
-if type(environment.CHINO_WHEEL_PREVIEW_CLOSE) == 'function' then
-    pcall(environment.CHINO_WHEEL_PREVIEW_CLOSE)
-end
-local oldWheelPreview = playerGui:FindFirstChild('CHINO_WHEEL_STYLE_PREVIEW')
-if oldWheelPreview then oldWheelPreview:Destroy() end
-
-if type(environment.CHINO_CAR_STICK_STOP) == 'function' then
-    pcall(environment.CHINO_CAR_STICK_STOP)
-end
-if type(environment.CHINO_ONLY_DIRECTION_STOP) == 'function' then
-    pcall(environment.CHINO_ONLY_DIRECTION_STOP)
-end
-pcall(function()
-    RunService:UnbindFromRenderStep('CHINO_DRIVE_FRONT_CAMERA_V12')
-end)
-for _, name in ipairs({'CHINO_CAR_STICK_FRONT_GHOST','CHINO_ONLY_DIRECTION_GUI'}) do
-    local old = playerGui:FindFirstChild(name)
-    if old then old:Destroy() end
-end
-
-local live = true
-local carModel = nil
-local carSeat = nil
-local carRoot = nil
-local alignmentAttachment = nil
-local angularMotor = nil
-local levelGyro = nil
-local levelRootToSeat = nil
-local hoverAttachment = nil
-local hoverForce = nil
-local hoverInitialClearance = nil
-local hoverFilteredGround = nil
-local hoverEnteredAt = 0
-local hoverAccum = 0
-local hoverLastGroundAt = 0
-local hoverSmoothedAcceleration = 0
-local hoverSmoothedSlopeExtra = 0
-local hoverSmoothedSliderHeight = hoverExtraClearance
-local hoverProbeWidth = 2.2
-local hoverProbeLength = 3.5
-local hoverAssemblyForces = {}
-local hoverLastAssemblySync = 0
-local wheelSuspendedLastFrame = false
-local function wheelPausedBySnap()
-    local check = environment.CHINO_HUB_WHEEL_SNAP_BUSY
-    if type(check) ~= 'function' then return false end
-    local ok, paused = pcall(check)
-    return ok and paused == true
-end
-local function wheelUnderSnap()
-    local check = environment.CHINO_HUB_WHEEL_IS_SNAPPED
-    if type(check) ~= 'function' then return false end
-    local ok, snapped = pcall(check)
-    return ok and snapped == true
-end
-local function wheelSpinActive()
-    local check=environment.CHINO_HUB_WHEEL_SPIN_ACTIVE
-    if type(check)~="function" then return false end
-    local ok,spinning=pcall(check)
-    return ok and spinning==true
-end
-local wheelSpinWasActive=false
-local smoothedYawCommand = 0
-local turnMotorBaseTorque = 0
-local moveVelocityGoal = Vector3.zero
-local moveAttachment = nil
-local moveMotor = nil
-local antiDriftForce = nil
-local moveSpeed = MOVE_CAR_FALLBACK_SPEED
-local desiredAngleUnwrapped = 0
-local actualAngleUnwrapped = 0
-local turnSetpointUnwrapped = 0
-local lastDesiredRaw = nil
-local lastActualRaw = nil
-local initialSeatForward = nil
-local desiredAngle = 0
-local desiredWorldForward = nil
-local gestureCameraForward = nil
-local hasSteered = false
-local dragging = false
-local dragInput = nil
-local dragStartPosition = nil
-local moveInputActive = false
-local chinoWheelDriving = function()
-    return live and carSeat ~= nil and moveInputActive == true
-end
-environment.CHINO_HUB_WHEEL_IS_DRIVING = chinoWheelDriving
-
-local steeringEdgeEngaged = false
-local lastPolledTouchX, lastPolledTouchY = nil, nil
-local guardEnabled = false
-local originalCollisions = {}
-local phaseOps = {}
-local connections = {}
-
-local cameraActive = false
-local cameraView = nil
-local cameraOldType = nil
-local cameraOldSubject = nil
-local cameraProxy = nil
-local cameraRenderName = 'CHINO_JOYSTICK_V8_NATIVE_CAMERA'
-local cameraSteerRenderName = 'CHINO_V29_CAMERA_RELATIVE_ACTIVE_STEER'
-
-pcall(function()
-    local cam = workspace.CurrentCamera
-    if cam and cam.CameraType == Enum.CameraType.Scriptable then
-        local character = player.Character
-        local hum = character and character:FindFirstChildOfClass('Humanoid')
-        if hum then cam.CameraSubject = hum end
-        cam.CameraType = Enum.CameraType.Custom
-    end
-end)
-
-local function connect(signal, callback)
-    local c = signal:Connect(callback)
-    table.insert(connections, c)
-    return c
-end
-
-local function make(className, props, parent)
-    local obj = Instance.new(className)
-    for key, value in pairs(props) do
-        obj[key] = value
-    end
-    if parent then obj.Parent = parent end
-    return obj
-end
-
-local accent = Color3.fromRGB(171, 98, 250)
-local gui = make('ScreenGui', {
-    Name = 'CHINO_ONLY_DIRECTION_GUI',
-    DisplayOrder = 215,
-    ResetOnSpawn = false,
-    IgnoreGuiInset = true,
-    ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-}, playerGui)
-
-local nativeUI={
-    names={
-        steeringwheel=true, steerwheel=true, vehiclewheel=true,
-        carwheel=true, carsteeringwheel=true, vehiclesteeringwheel=true,
-        drivesteeringwheel=true, steeringwheelgui=true,
-        steeringwheelbutton=true, steeringwheelframe=true,
-        steeringframe=true, wheelgui=true, wheelpanel=true,
-        vehiclewheelgui=true, wheelcontrol=true, wheelcontrols=true,
-    },
-    hidden=setmetatable({}, {__mode='k'}),
+local Coordenadas = {
+    ["PrimerTP"] = CFrame.new(814.23, 254.37, -2143.20),
+    ["106"] = CFrame.new(852.99, 274.25, -2146.08),
+    ["105"] = CFrame.new(830.40, 274.25, -2146.64),
+    ["104"] = CFrame.new(805.47, 274.25, -2146.47),
+    ["103"] = CFrame.new(754.59, 274.25, -2147.06),
+    ["102"] = CFrame.new(732.42, 274.25, -2146.94),
+    ["101"] = CFrame.new(709.89, 274.25, -2146.45),
+    ["204"] = CFrame.new(807.45, 289.25, -2148.21),
+    ["205"] = CFrame.new(831.05, 289.25, -2146.72),
+    ["206"] = CFrame.new(854.30, 289.25, -2147.10),
+    ["203"] = CFrame.new(757.47, 289.25, -2146.70),
+    ["202"] = CFrame.new(733.03, 289.25, -2147.75),
+    ["201"] = CFrame.new(709.24, 289.25, -2146.94),
+    ["306"] = CFrame.new(853.46, 304.25, -2147.70),
+    ["307"] = CFrame.new(828.98, 304.25, -2148.29),
+    ["304"] = CFrame.new(807.26, 304.25, -2147.60),
+    ["303"] = CFrame.new(755.42, 304.25, -2146.17),
+    ["302"] = CFrame.new(732.17, 304.25, -2147.14),
+    ["301"] = CFrame.new(709.00, 304.25, -2147.14),
+    ["406"] = CFrame.new(852.46, 319.81, -2148.46),
+    ["405"] = CFrame.new(829.44, 319.25, -2147.59),
+    ["404"] = CFrame.new(806.47, 319.25, -2147.36),
+    ["403"] = CFrame.new(754.37, 319.25, -2148.59),
+    ["402"] = CFrame.new(730.98, 319.25, -2147.64),
+    ["401"] = CFrame.new(707.84, 319.83, -2147.85),
+    ["506"] = CFrame.new(852.75, 334.25, -2148.13),
+    ["505"] = CFrame.new(829.67, 334.25, -2147.94),
+    ["504"] = CFrame.new(806.47, 334.25, -2148.31),
+    ["503"] = CFrame.new(754.72, 334.25, -2148.96),
+    ["502"] = CFrame.new(730.67, 334.25, -2148.30),
+    ["501"] = CFrame.new(707.39, 334.45, -2148.23),
 }
-function nativeUI.hide(obj)
-    if not obj or not obj.Parent or obj:IsDescendantOf(gui) then return end
-    if not (obj:IsA('GuiObject') or obj:IsA('LayerCollector')) then return end
-    if not nativeUI.names[string.lower(obj.Name)] then return end
-    if nativeUI.hidden[obj]~=nil then return end
+
+local ModosNivel = {
+    { texto = "Nivel 1 (1 pedido)",  pedidos = 1 },
+    { texto = "Nivel 10 (2 pedidos)", pedidos = 2 },
+    { texto = "Nivel 60 (3 pedidos)", pedidos = 3 },
+}
+
+local TIEMPO_ESPERA_ENTREGA  = 0.25
+local ESPERA_ENTRE_RECOGIDAS = 0.30
+local RADIO_PUNTO            = 20
+local MAX_FALLOS_DETECCION   = 0
+local REINTENTOS_DETECCION   = 4
+local ESPERA_REINTENTO       = 0.4
+local INTERVALO_ANTI_AFK     = 120
+
+local RUTA_POSTULACION     = Vector3.new(825.596, 254.651, -2141.946)
+local TEXTO_BOTON_APLICAR  = "aplicar"
+local ESPERA_POPUP_APLICAR = 10
+local RADIO_BUSCAR_SILLA   = 80
+
+local SALTAR_SERVIDOR_AL_MORIR = true
+local URL_LISTA_SERVIDORES = "https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=Asc&limit=100"
+local ESPERA_ANTES_DE_SALTAR = 1.0
+
+local indiceModo = 2
+local puntoActual = "106"
+local autoActivo = false
+local esperandoEntrega = false
+local cicloId = 0
+local entregasTotales = 0
+
+local function logMsg(txt) pcall(function() print("[Rick] "..tostring(txt)) end) end
+
+local function httpGet(url)
+    local ok, res = pcall(function()
+        if game.HttpGet then return game.HttpGet(url) end
+        if syn and syn.request then return (syn.request({Url=url,Method="GET"}) or {}).Body end
+        if type(http_request) == "function" then return (http_request({Url=url,Method="GET"}) or {}).Body end
+        if type(request) == "function" then return (request({Url=url,Method="GET"}) or {}).Body end
+    end)
+    return ok and res or nil
+end
+
+local function obtenerPersonaje()
+    local ch = player.Character
+    if not ch or not ch.Parent then ch = player.CharacterAdded:Wait() end
+    local root = ch:WaitForChild("HumanoidRootPart", 5)
+    local hum = ch:FindFirstChildOfClass("Humanoid") or ch:WaitForChild("Humanoid", 5)
+    if hum and hum.Health <= 0 then
+        ch = player.CharacterAdded:Wait(); task.wait(1)
+        root = ch:WaitForChild("HumanoidRootPart", 5)
+        hum = ch:FindFirstChildOfClass("Humanoid") or ch:WaitForChild("Humanoid", 5)
+    end
+    return ch, root, hum
+end
+
+local function obtenerPosicion(inst)
+    if not inst then return nil end
+    if inst:IsA("BasePart") then return inst.Position end
+    if inst:IsA("Attachment") then return inst.WorldPosition end
+    if inst:IsA("Model") then
+        local hrp = inst:FindFirstChild("HumanoidRootPart") or inst.PrimaryPart
+        if hrp and hrp:IsA("BasePart") then return hrp.Position end
+        local p = inst:FindFirstChildWhichIsA("BasePart", true)
+        if p then return p.Position end
+    end
+end
+
+local function puntoMasCercano(pos)
+    local nombre, dist = nil, math.huge
+    for n, cf in pairs(Coordenadas) do
+        if n ~= "PrimerTP" then
+            local d = (cf.Position - pos).Magnitude
+            if d < dist then dist, nombre = d, n end
+        end
+    end
+    return nombre, dist
+end
+
+local function detectarPuntosObjetivo(cant, excl)
+    cant, excl = cant or 1, excl or {}
+    local scores = {}
     pcall(function()
-        if obj:IsA('LayerCollector') then
-            nativeUI.hidden[obj]={property='Enabled',original=obj.Enabled}
-            obj.Enabled=false
+        for _, d in ipairs(workspace:GetDescendants()) do
+            local pos
+            if d:IsA("ProximityPrompt") and d.Enabled then pos = obtenerPosicion(d.Parent)
+            elseif d:IsA("Model") and d ~= player.Character and d:FindFirstChildOfClass("Humanoid") then pos = obtenerPosicion(d) end
+            if pos then
+                local n, dist = puntoMasCercano(pos)
+                if n and dist <= RADIO_PUNTO then
+                    local sc = dist + (excl[n] and 40 or 0)
+                    if not scores[n] or sc < scores[n] then scores[n] = sc end
+                end
+            end
+        end
+    end)
+    local c = {}
+    for n, s in pairs(scores) do table.insert(c, {n=n, s=s}) end
+    table.sort(c, function(a,b) return a.s < b.s end)
+    local out = {}
+    for i = 1, math.min(cant, #c) do table.insert(out, c[i].n) end
+    return out
+end
+
+local function resolverSiguiente(excl, respaldo, vigente)
+    for i = 1, REINTENTOS_DETECCION do
+        local e = detectarPuntosObjetivo(1, excl)
+        if e[1] then return e[1], true end
+        local s = detectarPuntosObjetivo(1, {})
+        if s[1] then return s[1], true end
+        if i < REINTENTOS_DETECCION then
+            if vigente and not vigente() then break end
+            task.wait(ESPERA_REINTENTO)
+        end
+    end
+    return respaldo, false
+end
+
+local function pulsarE(veces, pausa)
+    veces, pausa = veces or 1, pausa or 0.05
+    local _, root = obtenerPersonaje()
+    for _ = 1, veces do
+        if root and type(fireproximityprompt) == "function" then
+            pcall(function()
+                for _, d in ipairs(workspace:GetDescendants()) do
+                    if d:IsA("ProximityPrompt") and d.Enabled then
+                        local p = obtenerPosicion(d.Parent)
+                        if p and (p - root.Position).Magnitude <= (d.MaxActivationDistance + 8) then
+                            fireproximityprompt(d)
+                        end
+                    end
+                end
+            end)
+        end
+        if VirtualInputManager then
+            pcall(function() VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.E, false, game) end)
+            task.wait(0.03)
+            pcall(function() VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.E, false, game) end)
+        else task.wait(0.03) end
+        task.wait(pausa)
+    end
+end
+
+local function tpSentarE(cf, hacerE)
+    if not cf then return end
+    local _, root, hum = obtenerPersonaje()
+    if not root then return end
+    pcall(function()
+        root.AssemblyLinearVelocity = Vector3.zero
+        root.AssemblyAngularVelocity = Vector3.zero
+        root.CFrame = cf + Vector3.new(0, 1.2, 0)
+        if hum then hum.Sit = true end
+    end)
+    task.wait(0.05)
+    pcall(function() if hum and hum.Parent then hum.Sit = false end end)
+    pcall(function() RunService.Heartbeat:Wait() end)
+    task.wait(0.05)
+    if hacerE then pulsarE(2, 0.05) end
+end
+
+local saltando = false
+local function elegirServidor()
+    local body = httpGet(string.format(URL_LISTA_SERVIDORES, game.PlaceId))
+    if not body then return nil end
+    local ok, d = pcall(function() return HttpService:JSONDecode(body) end)
+    if not ok or not d or not d.data then return nil end
+    local c = {}
+    for _, s in ipairs(d.data) do
+        if s.id ~= game.JobId and (s.playing or 0) < (s.maxPlayers or 0) then
+            table.insert(c, s.id)
+        end
+    end
+    if #c == 0 then return nil end
+    return c[math.random(1, #c)]
+end
+
+local function saltarServidor()
+    if saltando then return end
+    saltando = true
+    task.spawn(function()
+        task.wait(ESPERA_ANTES_DE_SALTAR)
+        local d = elegirServidor()
+        pcall(function()
+            if d then TeleportService:TeleportToPlaceInstance(game.PlaceId, d, player)
+            else TeleportService:Teleport(game.PlaceId, player) end
+        end)
+        saltando = false
+    end)
+end
+
+local function conectarMuerte(ch)
+    local hum = ch:WaitForChild("Humanoid", 5)
+    if not hum then return end
+    hum.Died:Connect(function()
+        logMsg("Murió")
+        if SALTAR_SERVIDOR_AL_MORIR and autoActivo then saltarServidor() end
+    end)
+end
+player.CharacterAdded:Connect(conectarMuerte)
+if player.Character then conectarMuerte(player.Character) end
+
+local function buscarSilla(origen)
+    local mejor, md = nil, RADIO_BUSCAR_SILLA
+    pcall(function()
+        for _, d in ipairs(workspace:GetDescendants()) do
+            if d:IsA("Seat") and not d.Disabled and d.Occupant == nil then
+                local dist = (d.Position - origen).Magnitude
+                if dist <= md then mejor, md = d, dist end
+            end
+        end
+    end)
+    return mejor
+end
+
+local function sentar(silla)
+    local _, root, hum = obtenerPersonaje()
+    if not root or not hum then return false end
+    pcall(function()
+        root.AssemblyLinearVelocity = Vector3.zero
+        root.CFrame = silla.CFrame + Vector3.new(0, 2, 0)
+    end)
+    local t = os.clock()
+    while (os.clock() - t) < 2 do
+        if hum.SeatPart == silla then return true end
+        pcall(function() hum.Sit = true end)
+        task.wait(0.1)
+    end
+    return hum.SeatPart ~= nil
+end
+
+local function levantar()
+    local _, _, hum = obtenerPersonaje()
+    if not hum then return end
+    local t = os.clock()
+    while hum.SeatPart and (os.clock() - t) < 1.5 do
+        pcall(function()
+            hum.Sit = false
+            hum.Jump = true
+            hum:ChangeState(Enum.HumanoidStateType.Jumping)
+        end)
+        task.wait(0.1)
+    end
+end
+
+local function normalizar(txt)
+    txt = tostring(txt):gsub("<[^>]->", ""):gsub("^%s+", ""):gsub("%s+$", "")
+    return txt:lower()
+end
+
+local function esVisible(g)
+    local a = g
+    while a and a ~= playerGui do
+        if a:IsA("GuiObject") and not a.Visible then return false end
+        if a:IsA("ScreenGui") and not a.Enabled then return false end
+        a = a.Parent
+    end
+    return g.AbsoluteSize.X > 0 and g.AbsoluteSize.Y > 0
+end
+
+local function buscarAplicar()
+    for _, d in ipairs(playerGui:GetDescendants()) do
+        if d:IsA("TextButton") or d:IsA("TextLabel") then
+            local ok, txt = pcall(function() return d.Text end)
+            if ok and normalizar(txt) == TEXTO_BOTON_APLICAR and esVisible(d) then return d end
+        end
+    end
+end
+
+local function centroPantalla(obj)
+    local p, s = obj.AbsolutePosition, obj.AbsoluteSize
+    local x, y = p.X + s.X/2, p.Y + s.Y/2
+    local sc = obj:FindFirstAncestorOfClass("ScreenGui")
+    if not (sc and sc.IgnoreGuiInset) then
+        local ok, ins = pcall(function() return GuiService:GetGuiInset() end)
+        if ok and ins then y = y + ins.Y end
+    end
+    return x, y
+end
+
+local function clickBoton(obj)
+    local x, y = centroPantalla(obj)
+    local intentos = {
+        function() if VirtualUser then VirtualUser:CaptureController(); VirtualUser:ClickButton1(Vector2.new(x, y)) end end,
+        function()
+            if VirtualInputManager then
+                VirtualInputManager:SendMouseButtonEvent(x, y, 0, true, game, 1)
+                task.wait(0.05)
+                VirtualInputManager:SendMouseButtonEvent(x, y, 0, false, game, 1)
+            end
+        end,
+        function()
+            local b = obj
+            if not (b:IsA("TextButton") or b:IsA("ImageButton")) then
+                b = obj:FindFirstAncestorWhichIsA("TextButton") or obj:FindFirstAncestorWhichIsA("ImageButton")
+            end
+            if b and type(firesignal) == "function" then
+                for _, s in ipairs({"MouseButton1Down","MouseButton1Click","Activated","MouseButton1Up"}) do
+                    pcall(function() firesignal(b[s]) end)
+                end
+            end
+        end,
+    }
+    for _, it in ipairs(intentos) do
+        pcall(it)
+        task.wait(0.35)
+        if not buscarAplicar() then return true end
+    end
+    return false
+end
+
+local Library = loadstring(game:HttpGet("https://raw.githubusercontent.com/deividcomsono/Obsidian/main/Library.lua"))()
+
+local Window = Library:CreateWindow({
+    Title = "rick and farm",
+    Footer = "by rick hub",
+    ToggleKeybind = Enum.KeyCode.RightControl,
+    Center = true,
+    AutoShow = true,
+})
+
+local MainTab = Window:AddTab("Auto Farm", "zap")
+local OptionsGroup = MainTab:AddLeftGroupbox("Opciones")
+
+local ModosTexto = {}
+for _, m in ipairs(ModosNivel) do table.insert(ModosTexto, m.texto) end
+
+OptionsGroup:AddDropdown("ModoDropdown", {
+    Text = "Modo",
+    Values = ModosTexto,
+    Default = ModosNivel[indiceModo].texto,
+    Multi = false,
+    Callback = function(selected)
+        for i, m in ipairs(ModosNivel) do
+            if m.texto == selected then indiceModo = i; break end
+        end
+    end,
+})
+
+local iniciar, detener
+local AutoFarmToggle
+local togglingInternal = false
+
+AutoFarmToggle = OptionsGroup:AddToggle("AutoFarmToggle", {
+    Text = "Auto Farm",
+    Default = false,
+    Callback = function(value)
+        if togglingInternal then return end
+        if value then
+            if iniciar then iniciar() end
         else
-            nativeUI.hidden[obj]={property='Visible',original=obj.Visible}
-            obj.Visible=false
+            if detener then detener() end
         end
-    end)
+    end,
+})
+
+local function setToggleSilent(v)
+    togglingInternal = true
+    pcall(function() AutoFarmToggle:SetValue(v) end)
+    togglingInternal = false
 end
-function nativeUI.hideAll()
-    for _,obj in ipairs(playerGui:GetDescendants()) do nativeUI.hide(obj) end
-end
-function nativeUI.restore()
-    for obj,record in pairs(nativeUI.hidden) do
-        if obj and obj.Parent then
-            pcall(function() obj[record.property]=record.original end)
-        end
-        nativeUI.hidden[obj]=nil
+
+local function preparacion(vigente)
+    local s = buscarSilla(RUTA_POSTULACION)
+    if s then
+        if sentar(s) then task.wait(0.4) end
+        levantar()
     end
-end
-connect(playerGui.DescendantAdded,function(obj)
-    if carSeat and carSeat.Parent then nativeUI.hide(obj) end
-end)
+    if not vigente() then return false end
 
-local WHEEL_VISUAL_SCALE = 0.84
-local ring = make('Frame', {
-    Name = 'ChinoFunctionalSportWheel',
-    AnchorPoint = Vector2.new(0, .5),
-    Position = UDim2.new(0, 23, joystickYScale, 0),
-    Size = UDim2.fromOffset(164, 164),
-    BackgroundColor3 = Color3.fromRGB(20, 15, 31),
-    BackgroundTransparency = 1,
-    BorderSizePixel = 0,
-    Active = true,
-    Visible = true, -- V41 CAMBIO: volante visible SIN subir al carro
-}, gui)
-make('UICorner', { CornerRadius = UDim.new(1, 0) }, ring)
-make('UIScale', { Name = 'CHINO_COMPACT_WHEEL_SCALE', Scale = WHEEL_VISUAL_SCALE }, ring)
-make('UIStroke', { Color = accent, Thickness = 2, Transparency = 1 }, ring)
-make('UIGradient', {
-    Rotation = 90,
-    Color = ColorSequence.new(Color3.fromRGB(49, 29, 68), Color3.fromRGB(14, 11, 24)),
-}, ring)
+    tpSentarE(CFrame.new(RUTA_POSTULACION), false)
 
-local centerMark = make('Frame', {
-    Size = UDim2.fromOffset(7, 7),
-    AnchorPoint = Vector2.new(.5, .5),
-    Position = UDim2.fromScale(.5, .5),
-    BackgroundColor3 = Color3.fromRGB(185, 159, 226),
-    BorderSizePixel = 0,
-}, ring)
-centerMark.Visible = false
-make('UICorner', { CornerRadius = UDim.new(1, 0) }, centerMark)
-local label = make('TextLabel', {
-    Size = UDim2.fromOffset(101, 23),
-    AnchorPoint = Vector2.new(.5, .5),
-    Position = UDim2.fromScale(.5, .7),
-    BackgroundTransparency = 1,
-    Text = 'DIRECTION 360',
-    Font = Enum.Font.GothamBold,
-    TextSize = 9,
-    TextColor3 = Color3.fromRGB(223, 206, 246),
-}, ring)
-label.Visible = false
+    local t = os.clock()
+    while vigente() and (os.clock() - t) < ESPERA_POPUP_APLICAR do
+        local b = buscarAplicar()
+        if b then
+            if clickBoton(b) then return vigente() end
+        end
+        task.wait(0.2)
+    end
+    return vigente()
+end
 
-local knob = make('Frame', {
-    Name = 'DirectionBall',
-    Size = UDim2.fromOffset(66, 66),
-    AnchorPoint = Vector2.new(.5, .5),
-    Position = UDim2.fromScale(.5, .5),
-    BackgroundColor3 = accent,
-    BorderSizePixel = 0,
-    Active = true,
-    ZIndex = 16,
-}, ring)
-make('UICorner', { CornerRadius = UDim.new(1, 0) }, knob)
-local hiddenKnobStroke = make('UIStroke', {
-    Color = Color3.fromRGB(232, 191, 255), Thickness = 1.5, Transparency = 1,
-}, knob)
-knob.BackgroundTransparency = 1
-
-local wheelUI = {}
-do
-local wheelPurple = Color3.fromRGB(176, 98, 255)
-local wheelLilac = Color3.fromRGB(221, 181, 255)
-local wheelBlack = Color3.fromRGB(15, 13, 24)
-local function wheelCircle(parent, diameter, color, transparency, z)
-    local part = make('Frame', {
-        AnchorPoint = Vector2.new(.5, .5),
-        Position = UDim2.fromScale(.5, .5),
-        Size = UDim2.fromOffset(diameter, diameter),
-        BackgroundColor3 = color,
-        BackgroundTransparency = transparency,
-        BorderSizePixel = 0,
-        ZIndex = z,
-    }, parent)
-    make('UICorner', { CornerRadius = UDim.new(1, 0) }, part)
-    return part
-end
-local function wheelOutline(part, color, thick, alpha)
-    return make('UIStroke', {
-        ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-        Color = color, Thickness = thick, Transparency = alpha,
-    }, part)
-end
-local wheelShadow = wheelCircle(ring, 162, Color3.fromRGB(11, 10, 17), .88, 5)
-wheelOutline(wheelShadow, Color3.fromRGB(58, 39, 86), 2, .66)
-local wheelBody = wheelCircle(ring, 152, Color3.fromRGB(23, 18, 36), .79, 6)
-wheelOutline(wheelBody, wheelPurple, 3, .34)
-make('UIGradient', {
-    Rotation = 90,
-    Color = ColorSequence.new(Color3.fromRGB(46, 32, 65),
-        Color3.fromRGB(12, 11, 21)),
-}, wheelBody)
-wheelUI.visual = make('Frame', {
-    Name = 'RotatingSportWheel',
-    AnchorPoint = Vector2.new(.5, .5),
-    Position = UDim2.fromScale(.5, .5),
-    Size = UDim2.fromOffset(145, 145),
-    BackgroundTransparency = 1, BorderSizePixel = 0,
-    ZIndex = 7,
-}, ring)
-local wheelRim = wheelCircle(wheelUI.visual, 139,
-    Color3.fromRGB(15, 13, 23), 1, 8)
-wheelOutline(wheelRim, Color3.fromRGB(127, 83, 172), 9, .32)
-local wheelHighlight = wheelCircle(wheelUI.visual, 118,
-    Color3.fromRGB(15, 14, 22), 1, 9)
-wheelOutline(wheelHighlight, Color3.fromRGB(221, 176, 255), 1, .57)
-local wheelInside = wheelCircle(wheelUI.visual, 109,
-    Color3.fromRGB(14, 12, 24), .82, 8)
-for _, degrees in ipairs({0, 120, 240}) do
-    local spoke = make('Frame', {
-        Name = 'Spoke' .. tostring(degrees),
-        AnchorPoint = Vector2.new(.5, 1),
-        Position = UDim2.fromScale(.5, .5),
-        Size = UDim2.fromOffset(17, 51),
-        Rotation = degrees + 180,
-        BackgroundColor3 = Color3.fromRGB(67, 58, 82),
-        BackgroundTransparency = .48,
-        BorderSizePixel = 0, ZIndex = 10,
-    }, wheelUI.visual)
-    make('UICorner', {CornerRadius = UDim.new(0,5)}, spoke)
-    make('UIGradient', {
-        Rotation = 90,
-        Color = ColorSequence.new(Color3.fromRGB(124,108,147),
-            Color3.fromRGB(34,29,49)),
-    }, spoke)
-    local stripe = make('Frame', {
-        AnchorPoint = Vector2.new(.5, 0),
-        Position = UDim2.new(.5,0,0,7),
-        Size = UDim2.fromOffset(3,21),
-        BackgroundColor3 = wheelPurple,
-        BackgroundTransparency = .40,
-        BorderSizePixel = 0, ZIndex = 11,
-    }, spoke)
-    make('UICorner', {CornerRadius = UDim.new(0,3)}, stripe)
-end
-local topMark = make('Frame', {
-    AnchorPoint = Vector2.new(.5, 0),
-    Position = UDim2.fromScale(.5,.035),
-    Size = UDim2.fromOffset(21,7),
-    BackgroundColor3 = wheelPurple,
-    BackgroundTransparency = .36,
-    BorderSizePixel = 0, ZIndex = 12,
-}, wheelUI.visual)
-make('UICorner', {CornerRadius=UDim.new(0,5)}, topMark)
-local hubOuter = wheelCircle(knob, 66,
-    Color3.fromRGB(25,20,36), .70, 17)
-wheelOutline(hubOuter,wheelLilac,1.5,.30)
-local hub = wheelCircle(knob, 57,
-    Color3.fromRGB(28,18,45), .68, 18)
-wheelOutline(hub,wheelPurple,2,.34)
-make('UIGradient', {
-    Rotation=45,
-    Color=ColorSequence.new(Color3.fromRGB(77,43,112),
-        Color3.fromRGB(15,12,24)),
-}, hub)
-make('TextLabel', {
-    Text='CHINO', Font=Enum.Font.GothamBlack,
-    TextSize=13,TextColor3=Color3.fromRGB(245,227,255),
-    BackgroundTransparency=1,
-    AnchorPoint=Vector2.new(.5,.5),
-    Position=UDim2.fromScale(.5,.47),
-    Size=UDim2.fromOffset(55,19),ZIndex=19,
-}, hub)
-make('TextLabel', {
-    Text='360°',Font=Enum.Font.GothamSemibold,
-    TextSize=10,TextColor3=Color3.fromRGB(187,140,241),
-    BackgroundTransparency=1,
-    AnchorPoint=Vector2.new(.5,.5),
-    Position=UDim2.fromScale(.5,.73),
-    Size=UDim2.fromOffset(45,15),ZIndex=19,
-}, hub)
-
-wheelUI.touchSurface = make('TextButton', {
-    Name='WheelTouchInput',Text='',AutoButtonColor=false,
-    Active=true,BackgroundTransparency=1,
-    Position=UDim2.fromOffset(0,0),
-    Size=UDim2.fromScale(1,1),ZIndex=30,
-},ring)
-wheelUI.tween = nil
-wheelUI.lastAngle = nil
-wheelUI.cumulativeAngle = 0
-function wheelUI.angleAt(point)
-    local center = ring.AbsolutePosition + ring.AbsoluteSize * .5
-    return math.deg(math.atan2(point.X-center.X,center.Y-point.Y))
-end
-function wheelUI.resetVisual()
-    wheelUI.lastAngle = nil
-    if wheelUI.tween then wheelUI.tween:Cancel(); wheelUI.tween=nil end
-    wheelUI.tween=TweenService:Create(wheelUI.visual,
-        TweenInfo.new(.32,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),
-        {Rotation=0})
-    wheelUI.tween:Play()
-    wheelUI.cumulativeAngle=0
-end
-function wheelUI.trackFinger(point)
-    local angle = wheelUI.angleAt(point)
-    if not wheelUI.lastAngle then
-        wheelUI.lastAngle=angle
+detener = function()
+    if not autoActivo then
+        setToggleSilent(false)
         return
     end
-    local delta=(angle-wheelUI.lastAngle+180)%360-180
-    wheelUI.lastAngle=angle
-    wheelUI.cumulativeAngle=wheelUI.cumulativeAngle+delta
-    wheelUI.visual.Rotation=wheelUI.cumulativeAngle
-end
-end
-
-local function drawKnob(relativeX, relativeY)
-    if relativeX == nil or relativeY == nil then
-        knob.Position = UDim2.fromScale(.5, .5)
-        return
-    end
-    relativeX = relativeX / WHEEL_VISUAL_SCALE
-    relativeY = relativeY / WHEEL_VISUAL_SCALE
-    local centerX, centerY = 82, 82
-    local radius = (164 - 66) * .5 - 1
-    local magnitude = math.sqrt(relativeX * relativeX + relativeY * relativeY)
-    if magnitude > radius and magnitude > 0 then
-        local scale = radius / magnitude
-        relativeX = relativeX * scale
-        relativeY = relativeY * scale
-    end
-    knob.Position = UDim2.fromOffset(centerX + relativeX, centerY + relativeY)
+    cicloId = cicloId + 1
+    autoActivo = false
+    esperandoEntrega = false
+    setToggleSilent(false)
+    logMsg("Farm detenido")
 end
 
-local function findVehicle(seat)
-    if not seat or not seat:IsA('BasePart') then return nil end
-    local selected = nil
-    local node = seat.Parent
-    while node and node ~= workspace do
-        if node:IsA('Model') and node ~= player.Character then
-            local partCount, seats = 0, 0
-            for _, descendant in ipairs(node:GetDescendants()) do
-                if descendant:IsA('BasePart') then
-                    partCount = partCount + 1
-                end
-                if descendant:IsA('Seat') or descendant:IsA('VehicleSeat') then
-                    seats = seats + 1
-                end
-                if partCount > 320 or seats > 8 then break end
+iniciar = function()
+    if autoActivo then return end
+    cicloId = cicloId + 1
+    local id = cicloId
+    autoActivo = true
+    esperandoEntrega = false
+    entregasTotales = 0
+    setToggleSilent(true)
+    logMsg("Farm iniciado (ciclo #"..id..")")
+
+    task.spawn(function()
+        local fallos = 0
+        local function vigente() return autoActivo and cicloId == id end
+
+        local function ciclo()
+            local total = ModosNivel[indiceModo].pedidos
+            for p = 1, total do
+                if not vigente() then return end
+                tpSentarE(Coordenadas["PrimerTP"], true)
+                if p < total then task.wait(ESPERA_ENTRE_RECOGIDAS) end
             end
-            local distance = (node:GetPivot().Position - seat.Position).Magnitude
-            if partCount >= 6 and partCount <= 320
-                and seats >= 1 and seats <= 8 and distance < 70 then
-                selected = node
-            end
-        end
-        node = node.Parent
-    end
-    return selected
-end
+            if not vigente() then return end
 
-local priorCrashState = environment.CHINO_JOYSTICK_CRASH_GUARD_STATE
-if type(priorCrashState) == 'table' then
-    priorCrashState.enabled = false
-    priorCrashState.vehicle = nil
-    priorCrashState.seat = nil
-end
-local oldV38CrashBlock = environment.CHINO_V38_CRASH_BLOCK_STATE
-if type(oldV38CrashBlock) == 'table' then
-    oldV38CrashBlock.enabled = false
-    oldV38CrashBlock.vehicle = nil
-    oldV38CrashBlock.seat = nil
-end
+            local ex = {}
+            local pre = detectarPuntosObjetivo(total, ex)
+            for p = 1, total do
+                if not vigente() then return end
+                local resp = pre[p] or puntoActual
+                local dest, det = resolverSiguiente(ex, resp, vigente)
 
-local WORLD_PASS_RADIUS = 70
-local WORLD_PASS_FORWARD = 24
-local WORLD_PASS_SCAN_INTERVAL = 0.10
-local floorNameWords = {
-    'floor', 'ground', 'baseplate', 'terrain', 'road', 'street', 'sidewalk',
-    'pavement', 'asphalt', 'highway', 'highway', 'intersection', 'bridge',
-    'driveway', 'pathway', 'walkway', 'platform', 'ramp', 'slope', 'stairs',
-    'foundation', 'piso', 'suelo', 'calle', 'banqueta', 'carretera', 'acera',
-    'grass', 'grassland', 'sand', 'dirt', 'earth', 'landscape',
-    'beach','shore','coast','boardwalk','playa','arena',
-}
-local nonFloorWords = {
-    'roof', 'ceiling', 'techo', 'wall', 'pared', 'door', 'puerta', 'glass',
-    'window', 'ventana', 'fence', 'reja', 'gate', 'porton', 'tree', 'arbol',
-    'foliage', 'leaf', 'leaves', 'branch', 'canopy', 'sign', 'billboard',
-}
-local worldPassParams = OverlapParams.new()
-worldPassParams.FilterType = Enum.RaycastFilterType.Exclude
-worldPassParams.MaxParts = 0
-local invisibleWallParams = OverlapParams.new()
-invisibleWallParams.FilterType = Enum.RaycastFilterType.Exclude
-invisibleWallParams.RespectCanCollide = true
-invisibleWallParams.MaxParts = 0
-local floorRayParams = RaycastParams.new()
-floorRayParams.FilterType = Enum.RaycastFilterType.Exclude
-floorRayParams.RespectCanCollide = false
-floorRayParams.IgnoreWater = true
-local hoverRayParams = RaycastParams.new()
-hoverRayParams.FilterType = Enum.RaycastFilterType.Exclude
-hoverRayParams.RespectCanCollide = false
-hoverRayParams.IgnoreWater = true
+                if det then
+                    fallos = 0
+                else
+                    fallos = fallos + 1
+                    logMsg("Sin destino ("..fallos.."), uso #"..tostring(dest))
+                    if MAX_FALLOS_DETECCION > 0 and fallos >= MAX_FALLOS_DETECCION then
+                        detener(); return
+                    end
+                end
 
-local function containsWord(name, words)
-    for _, word in ipairs(words) do
-        if string.find(name, word, 1, true) then return true end
-    end
-    return false
-end
-
-local obstacleModelWords = {
-    'table', 'mesa', 'chair', 'silla', 'sofa', 'couch', 'bench', 'banco',
-    'counter', 'mostrador', 'desk', 'escritorio', 'shelf', 'estante',
-    'furniture', 'mueble', 'cabinet', 'gabinete', 'door', 'puerta',
-    'wall', 'pared', 'fence', 'valla', 'reja', 'barrier', 'barrera',
-    'roof', 'techo', 'ceiling', 'window', 'ventana', 'gate', 'porton',
-    'invisible', 'blocker', 'hitbox', 'collider', 'collision',
-    'building', 'edificio', 'house', 'casa', 'shop', 'tienda',
-    'tree', 'arbol', 'prop', 'decor',
-}
-
-local function isRoadSupportPatch(part,roadY)
-    if not part or not part:IsA('BasePart') then return false end
-    if not part.Anchored then return false end
-    if type(roadY)~='number' then return false end
-    local up=part.CFrame.UpVector:Dot(Vector3.yAxis)
-    if up<.69 then return false end
-    local size=part.Size
-    if size.X<3 or size.Z<3 then return false end
-    if size.Y>math.max(5,math.min(size.X,size.Z)*.55) then return false end
-    local top=part.Position.Y+size.Y*.5*math.abs(up)
-    return math.abs(top-roadY)<=2.15
-end
-
-local hoverFurnitureWords={'table','mesa','chair','silla','sofa',
-    'couch','bench','counter','desk','shelf','cabinet',
-    'furniture','mueble','tv','television','decor','prop'}
-local function isMapFloor(part)
-    if not part or not part:IsA('BasePart') then return false end
-    local name=string.lower(part.Name)
-    if containsWord(name, nonFloorWords) then return false end
-    local up=part.CFrame.UpVector:Dot(Vector3.yAxis)
-    if up<.58 then return false end
-    local sz=part.Size
-    local n=part.Parent
-    for _=1,4 do
-        if not n or n==workspace then break end
-        local nm=tostring(n.Name):lower()
-        if containsWord(nm,nonFloorWords)
-            or containsWord(nm,hoverFurnitureWords) then
-            return false
-        end
-        n=n.Parent
-    end
-    local base=hoverFilteredGround
-    if not base and carRoot and carRoot.Parent then
-        base=carRoot.Position.Y-math.max(1.5,hoverInitialClearance or 2.5)
-    end
-    local top=part.Position.Y+sz.Y*.5*math.abs(up)
-    if base and (top-base>2.6 or top-base< -8) then return false end
-    if sz.Y>math.max(5,math.min(sz.X,sz.Z)*.55) then return false end
-    if containsWord(name,floorNameWords) then return true end
-    if isRoadSupportPatch(part,base) then return true end
-    return up>=.70 and math.min(sz.X,sz.Z)>=3.2
-end
-
-local function readGroundHeight()
-    if not carRoot or not carRoot.Parent or not carSeat or not carModel then return nil end
-    local excluded = {carModel}
-    local vehicles=workspace:FindFirstChild('Vehicles')
-    if vehicles then table.insert(excluded,vehicles) end
-    if player.Character then table.insert(excluded, player.Character) end
-    if cameraProxy then table.insert(excluded, cameraProxy) end
-    hoverRayParams.FilterDescendantsInstances = excluded
-    local f=carSeat.CFrame.LookVector
-    local r=carSeat.CFrame.RightVector
-    local forward=Vector3.new(f.X,0,f.Z)
-    local right=Vector3.new(r.X,0,r.Z)
-    if forward.Magnitude<.01 or right.Magnitude<.01 then return nil end
-    forward,right=forward.Unit,right.Unit
-    local pos=carRoot.Position
-    local velocity=carRoot.AssemblyLinearVelocity
-    local speed=Vector3.new(velocity.X,0,velocity.Z).Magnitude
-    local fw,side=forward*hoverProbeLength,right*hoverProbeWidth
-    local lead=math.clamp(speed*.14, 3, 17)
-    local origins={
-        pos,
-        pos+fw+side, pos+fw-side,
-        pos-fw+side, pos-fw-side,
-        pos+forward*(hoverProbeLength+lead),
-    }
-    local readings={}
-    local advanceY=nil
-    for i,origin in ipairs(origins) do
-        local hit=workspace:Raycast(origin+Vector3.new(0,17,0),
-            Vector3.new(0,-40,0),hoverRayParams)
-        if hit and hit.Normal.Y>=.55 and hit.Position.Y<=pos.Y+14 then
-            local object=hit.Instance
-            if object==workspace.Terrain or (object and object:IsA('BasePart')
-                    and isMapFloor(object)) then
-                local gap=pos.Y-hit.Position.Y
-                if gap>=-14 and gap<=22 then
-                    table.insert(readings,hit.Position.Y)
-                    if i==#origins then advanceY=hit.Position.Y end
+                if Coordenadas[dest] then
+                    puntoActual = dest
+                    ex[dest] = true
+                    tpSentarE(Coordenadas[dest], true)
+                    if vigente() then
+                        esperandoEntrega = true
+                        local t0 = os.clock()
+                        while vigente() and (os.clock() - t0) < TIEMPO_ESPERA_ENTREGA do
+                            pulsarE(1, 0.05); task.wait(0.05)
+                        end
+                        esperandoEntrega = false
+                        entregasTotales = entregasTotales + 1
+                    end
                 end
             end
         end
-    end
-    if #readings==0 then return nil end
-    table.sort(readings)
-    local middle=readings[math.ceil(#readings/2)]
-    local top=readings[#readings]
-    local climb=math.clamp(top-middle,0,9)
-    local proposed=middle+math.min(climb*.42,4.3)
-    if advanceY and advanceY>middle then
-        proposed=math.max(proposed,middle+math.min((advanceY-middle)*.73,7))
-    end
-    return proposed,climb
-end
 
-local function clearHoverAssemblies()
-    for root, controls in pairs(hoverAssemblyForces) do
-        if controls.force then pcall(function() controls.force:Destroy() end) end
-        if controls.attachment then pcall(function() controls.attachment:Destroy() end) end
-        hoverAssemblyForces[root] = nil
-    end
-end
-
-local function syncHoverAssemblies()
-    if not carModel or not carModel.Parent or not carRoot then return end
-    local roots = {}
-    for _, part in ipairs(carModel:GetDescendants()) do
-        if part:IsA('BasePart') and not part.Anchored then
-            local root = part.AssemblyRootPart or part
-            if root ~= carRoot and root.Parent and root:IsDescendantOf(carModel)
-                and not root.Anchored then
-                roots[root] = true
+        local ok, err = pcall(function()
+            if not preparacion(vigente) then
+                logMsg("Preparación salió (vigente=false)")
+                return
             end
-        end
-    end
-    for root, controls in pairs(hoverAssemblyForces) do
-        if not roots[root] or not root.Parent then
-            if controls.force then pcall(function() controls.force:Destroy() end) end
-            if controls.attachment then pcall(function() controls.attachment:Destroy() end) end
-            hoverAssemblyForces[root] = nil
-        end
-    end
-    for root in pairs(roots) do
-        if not hoverAssemblyForces[root] then
-            local attachment = Instance.new('Attachment')
-            attachment.Name = 'CHINO_V40_ASSEMBLY_HOVER'
-            attachment.Parent = root
-            local force = Instance.new('VectorForce')
-            force.Name = 'CHINO_V40_WHEELS_AND_BODY_FORCE'
-            force.Attachment0 = attachment
-            force.RelativeTo = Enum.ActuatorRelativeTo.World
-            force.ApplyAtCenterOfMass = true
-            force.Force = Vector3.zero
-            force.Parent = root
-            hoverAssemblyForces[root] = {attachment=attachment, force=force}
-        end
-    end
-    hoverLastAssemblySync = os.clock()
-end
-
-local function setAllHoverForces(acceleration)
-    if hoverForce and hoverForce.Parent and carRoot and carRoot.Parent then
-        hoverForce.Force = Vector3.new(0, math.max(1, carRoot.AssemblyMass) * acceleration, 0)
-    end
-    for root, controls in pairs(hoverAssemblyForces) do
-        if root.Parent and controls.force and controls.force.Parent then
-            controls.force.Force = Vector3.new(0,
-                math.max(0.1, root.AssemblyMass) * acceleration, 0)
-        end
-    end
-end
-
-local function removeHover()
-    clearHoverAssemblies()
-    if hoverForce then
-        pcall(function() hoverForce.Force = Vector3.zero; hoverForce:Destroy() end)
-        hoverForce = nil
-    end
-    if hoverAttachment then
-        pcall(function() hoverAttachment:Destroy() end)
-        hoverAttachment = nil
-    end
-    hoverInitialClearance = nil
-    hoverFilteredGround = nil
-    hoverEnteredAt = 0
-    hoverAccum = 0
-    hoverLastGroundAt = 0
-    hoverSmoothedAcceleration = 0
-    hoverSmoothedSlopeExtra = 0
-    hoverSmoothedSliderHeight = hoverExtraClearance
-end
-
-local function createHover()
-    -- V41 CAMBIO: si esta funcion se llama, sale de inmediato y no crea
-    -- ningun VectorForce. El carro deja de volar y se apoya en las ruedas
-    -- con la fisica normal de Roblox.
-    return
-end
-
-local function updateHover(dt)
-    -- V41 CAMBIO: hover desactivado. El carro ya no se eleva ni se corrige
-    -- verticalmente. Todo lo demas (MoveCar, giro, camara) sigue igual.
-    return
-end
-
-local function detectSupportParts()
-    local protected = {}
-    if not carRoot or not carRoot.Parent or not carSeat then return protected end
-    local base = carSeat.CFrame
-    local px = math.clamp(carSeat.Size.X * 1.6, 1.5, 4)
-    local pz = math.clamp(carSeat.Size.Z * 2.2, 2, 6)
-    local points = {
-        Vector3.new(0, 0, 0),
-        Vector3.new(px, 0, pz), Vector3.new(-px, 0, pz),
-        Vector3.new(px, 0, -pz), Vector3.new(-px, 0, -pz),
-    }
-    local excludes = {carModel}
-    if player.Character then table.insert(excludes, player.Character) end
-    if cameraProxy then table.insert(excludes, cameraProxy) end
-    floorRayParams.FilterDescendantsInstances = excludes
-    for _, point in ipairs(points) do
-        local origin = base:PointToWorldSpace(point) + Vector3.new(0, 3, 0)
-        local result = workspace:Raycast(origin, Vector3.new(0, -13, 0), floorRayParams)
-        if result and result.Instance and result.Normal.Y >= 0.64
-            and carRoot and result.Position.Y <= carRoot.Position.Y + 1.0
-            and (carRoot.Position.Y - result.Position.Y) <= 14 then
-            local part=result.Instance
-            if part == workspace.Terrain or (part:IsA('BasePart') and part.CanCollide) then
-                protected[part]=true
-            end
-        end
-    end
-    return protected
-end
-
-local function restoreCollisionGuard()
-    for part, wasCollidable in pairs(originalCollisions) do
-        if part and part.Parent then
-            pcall(function() part.CanCollide = wasCollidable end)
-        end
-        originalCollisions[part] = nil
-    end
-end
-
-local function applyCollisionGuard()
-    if not guardEnabled or not carModel or not carModel.Parent or not carRoot
-        or not carRoot.Parent or not carSeat then return end
-    local look = carSeat.CFrame.LookVector
-    local horizontal = Vector3.new(look.X, 0, look.Z)
-    local ahead = horizontal.Magnitude > 0.01 and horizontal.Unit * WORLD_PASS_FORWARD or Vector3.zero
-    local scanCenter = carRoot.Position + ahead
-    local excludes = {carModel}
-    if player.Character then table.insert(excludes, player.Character) end
-    if cameraProxy then table.insert(excludes, cameraProxy) end
-    worldPassParams.FilterDescendantsInstances = excludes
-    invisibleWallParams.FilterDescendantsInstances = excludes
-    local ok, nearby = pcall(function()
-        return workspace:GetPartBoundsInRadius(scanCenter, WORLD_PASS_RADIUS, worldPassParams)
-    end)
-    if not ok or not nearby then return end
-    local okHidden, hidden = pcall(function()
-        return workspace:GetPartBoundsInRadius(scanCenter,
-            WORLD_PASS_RADIUS, invisibleWallParams)
-    end)
-    if okHidden and hidden then
-        for _, part in ipairs(hidden) do
-            if not part.CanQuery then table.insert(nearby, part) end
-        end
-    end
-    local support = detectSupportParts()
-    if next(support)==nil then
-        restoreCollisionGuard()
-        return
-    end
-    local current = {}
-    for _, part in ipairs(nearby) do
-        if part:IsA('BasePart') and part.Parent and part ~= carRoot
-            and not part:IsDescendantOf(carModel)
-            and (phaseOps.isForeignVehiclePart(part)
-                or (not support[part] and not isMapFloor(part))) then
-            current[part] = true
-            if part.CanCollide then
-                if originalCollisions[part] == nil then
-                    originalCollisions[part] = true
+            logMsg("Entrando al bucle de farm...")
+            while vigente() do
+                local okC, errC = pcall(ciclo)
+                if not okC then
+                    logMsg("Error en ciclo: "..tostring(errC))
+                    esperandoEntrega = false
+                    task.wait(1)
                 end
-                pcall(function() part.CanCollide = false end)
-            end
-        end
-    end
-    for part in pairs(originalCollisions) do
-        if part and part.Parent and not current[part] and not part.CanQuery
-            and not support[part] and not isMapFloor(part) then
-            local localPoint = part.CFrame:PointToObjectSpace(scanCenter)
-            local half = part.Size * .5
-            local closest = Vector3.new(
-                math.clamp(localPoint.X, -half.X, half.X),
-                math.clamp(localPoint.Y, -half.Y, half.Y),
-                math.clamp(localPoint.Z, -half.Z, half.Z))
-            if (localPoint - closest).Magnitude <= WORLD_PASS_RADIUS + 5 then
-                current[part] = true
-            end
-        end
-    end
-    for part, original in pairs(originalCollisions) do
-        if not current[part] or not part or not part.Parent then
-            if part and part.Parent then
-                pcall(function() part.CanCollide = original end)
-            end
-            originalCollisions[part] = nil
-        end
-    end
-end
-
-do
-local phasePlusEnabled = false
-local phasePartOriginals = {}
-local phasePairConstraints = {}
-local phaseCandidateOwn = {}
-local PHASE_NEAR_RADIUS = 52
-local PHASE_SCAN_INTERVAL = 0.12
-local PHASE_MAX_OWN_PARTS = 14
-local PHASE_MAX_EXTERNAL_PARTS = 90
-local PHASE_MAX_CONSTRAINTS = 420
-phaseOps.accum = 0
-
-local function isForeignVehiclePart(part)
-    if not part or not part:IsA('BasePart') or not part.Parent then return false end
-    if carModel and part:IsDescendantOf(carModel) then return false end
-    local folder = workspace:FindFirstChild('Vehicles')
-    if folder then return part:IsDescendantOf(folder) end
-    local node = part.Parent
-    for _ = 1, 4 do
-        if not node or node == workspace then break end
-        if node:IsA('Model') then
-            local hasSeat = node:FindFirstChildWhichIsA('VehicleSeat', true)
-            if hasSeat and (not carModel or not node:IsDescendantOf(carModel)) then
-                return true
-            end
-        end
-        node = node.Parent
-    end
-    return false
-end
-
-local function clearPhasePairs()
-    for own, matches in pairs(phasePairConstraints) do
-        for target, constraint in pairs(matches) do
-            if constraint then pcall(function() constraint:Destroy() end) end
-            matches[target] = nil
-        end
-        phasePairConstraints[own] = nil
-    end
-end
-
-local function restorePhasePlus()
-    clearPhasePairs()
-    for part, original in pairs(phasePartOriginals) do
-        if part and part.Parent then pcall(function() part.CanCollide = original end) end
-        phasePartOriginals[part] = nil
-    end
-end
-
-local function refreshPhaseOwnParts()
-    phaseCandidateOwn = {}
-    if not carModel or not carRoot then return end
-    local options = {}
-    for _, part in ipairs(carModel:GetDescendants()) do
-        if part:IsA('BasePart') and not part.Anchored
-            and (part.CanCollide or part == carSeat or part == carRoot) then
-            local distance = (part.Position - carRoot.Position).Magnitude
-            local name = string.lower(part.Name)
-            local importance = (string.find(name, 'collider', 1, true)
-                or string.find(name, 'hitbox', 1, true)) and -8 or 0
-            table.insert(options, {part=part, rank=distance+importance})
-        end
-    end
-    table.sort(options, function(a,b) return a.rank < b.rank end)
-    for i = 1, math.min(#options, PHASE_MAX_OWN_PARTS) do
-        table.insert(phaseCandidateOwn, options[i].part)
-    end
-end
-
-local function scanPhasePlus()
-    if not phasePlusEnabled or not carRoot or not carRoot.Parent
-        or not carModel or not carModel.Parent then return end
-    if #phaseCandidateOwn == 0 then refreshPhaseOwnParts() end
-    if #phaseCandidateOwn == 0 then return end
-    local excludes = {carModel}
-    if player.Character then table.insert(excludes, player.Character) end
-    if cameraProxy then table.insert(excludes, cameraProxy) end
-    worldPassParams.FilterDescendantsInstances = excludes
-    invisibleWallParams.FilterDescendantsInstances = excludes
-    local ok, nearby = pcall(function()
-        return workspace:GetPartBoundsInRadius(carRoot.Position,
-            PHASE_NEAR_RADIUS, worldPassParams)
-    end)
-    if not ok or not nearby then return end
-    local okHidden, hidden = pcall(function()
-        return workspace:GetPartBoundsInRadius(carRoot.Position,
-            PHASE_NEAR_RADIUS, invisibleWallParams)
-    end)
-    if okHidden and hidden then
-        for _, part in ipairs(hidden) do
-            if not part.CanQuery then table.insert(nearby, part) end
-        end
-    end
-    local support = detectSupportParts()
-    if next(support)==nil then
-        restorePhasePlus()
-        return
-    end
-    local options = {}
-    for _, part in ipairs(nearby) do
-        if part:IsA('BasePart') and part.Parent
-            and not part:IsDescendantOf(carModel)
-            and not (player.Character and part:IsDescendantOf(player.Character)) then
-            local foreign = isForeignVehiclePart(part)
-            local floor = not foreign and (support[part] or isMapFloor(part))
-            if not floor then
-                local dist = (part.Position - carRoot.Position).Magnitude
-                local score = dist - (foreign and 30 or 0)
-                table.insert(options, {part=part, score=score, foreign=foreign})
-            end
-        end
-    end
-    table.sort(options, function(a,b) return a.score < b.score end)
-    local desired = {}
-    local checked = 0
-    for _, info in ipairs(options) do
-        if checked >= PHASE_MAX_EXTERNAL_PARTS then break end
-        local part = info.part
-        if part.Parent then
-            checked = checked + 1
-            if part.CanCollide then
-                phasePartOriginals[part] = phasePartOriginals[part] or true
-                pcall(function() part.CanCollide = false end)
-            end
-            desired[part] = true
-        end
-    end
-    local count = 0
-    for _, own in ipairs(phaseCandidateOwn) do
-        if own and own.Parent and own:IsDescendantOf(carModel) then
-            local matches = phasePairConstraints[own]
-            if not matches then matches={}; phasePairConstraints[own]=matches end
-            for part in pairs(desired) do
-                if count >= PHASE_MAX_CONSTRAINTS then break end
-                count = count + 1
-                if not matches[part] then
-                    local okPair, constraint = pcall(function()
-                        local n = Instance.new('NoCollisionConstraint')
-                        n.Name = 'CHINO_V41_PHASE_PAIR'
-                        n.Part0 = own
-                        n.Part1 = part
-                        n.Parent = own
-                        return n
-                    end)
-                    if okPair and constraint then matches[part] = constraint end
-                end
-            end
-        end
-    end
-    for own, matches in pairs(phasePairConstraints) do
-        for part, constraint in pairs(matches) do
-            if not desired[part] or not part.Parent or not own.Parent then
-                pcall(function() constraint:Destroy() end)
-                matches[part] = nil
-            end
-        end
-        if not own.Parent then phasePairConstraints[own] = nil end
-    end
-    for part, original in pairs(phasePartOriginals) do
-        if not desired[part] and part.Parent and not part.CanQuery
-            and not isMapFloor(part) then
-            local localPoint = part.CFrame:PointToObjectSpace(carRoot.Position)
-            local half = part.Size * .5
-            local closest = Vector3.new(
-                math.clamp(localPoint.X, -half.X, half.X),
-                math.clamp(localPoint.Y, -half.Y, half.Y),
-                math.clamp(localPoint.Z, -half.Z, half.Z))
-            if (localPoint - closest).Magnitude <= PHASE_NEAR_RADIUS + 3 then
-                desired[part] = true
-            end
-        end
-        if not desired[part] or not part.Parent then
-            if part.Parent then pcall(function() part.CanCollide = original end) end
-            phasePartOriginals[part] = nil
-        end
-    end
-end
-
-phaseOps.isForeignVehiclePart = isForeignVehiclePart
-phaseOps.restorePhasePlus = restorePhasePlus
-phaseOps.refreshPhaseOwnParts = refreshPhaseOwnParts
-phaseOps.scanPhasePlus = scanPhasePlus
-phaseOps.clearOwnCache = function() phaseCandidateOwn = {} end
-phaseOps.interval = PHASE_SCAN_INTERVAL
-end
-
-local function clearMovementConstraints()
-    if antiDriftForce then
-        pcall(function() antiDriftForce.Enabled = false; antiDriftForce:Destroy() end)
-        antiDriftForce = nil
-    end
-    if moveMotor then
-        pcall(function() moveMotor.Enabled = false; moveMotor:Destroy() end)
-        moveMotor = nil
-    end
-    if moveAttachment then
-        pcall(function() moveAttachment:Destroy() end)
-        moveAttachment = nil
-    end
-end
-
-local function clearSteeringConstraint()
-    phaseOps.restorePhasePlus()
-    phaseOps.clearOwnCache()
-    restoreCollisionGuard()
-    clearMovementConstraints()
-    removeHover()
-    if levelGyro then
-        pcall(function() levelGyro.MaxTorque = Vector3.zero; levelGyro:Destroy() end)
-        levelGyro = nil
-    end
-    levelRootToSeat = nil
-    smoothedYawCommand = 0
-    turnMotorBaseTorque = 0
-    moveVelocityGoal = Vector3.zero
-    if angularMotor then
-        pcall(function()
-            angularMotor.Enabled = false
-            angularMotor:Destroy()
-        end)
-        angularMotor = nil
-    end
-    if alignmentAttachment then
-        pcall(function() alignmentAttachment:Destroy() end)
-        alignmentAttachment = nil
-    end
-    desiredAngleUnwrapped = 0
-    actualAngleUnwrapped = 0
-    turnSetpointUnwrapped = 0
-    lastDesiredRaw = nil
-    lastActualRaw = nil
-end
-
-local getSeatedPart
-
-local function cameraFocus()
-    if not carSeat or not carSeat.Parent then return nil end
-    return carSeat.Position + Vector3.new(0, 1.5, 0)
-end
-
-local function stopStableCamera()
-    if not cameraActive and not cameraProxy then return end
-    cameraActive = false
-    pcall(function() RunService:UnbindFromRenderStep(cameraRenderName) end)
-    local cam = workspace.CurrentCamera or cameraView
-    local oldProxy = cameraProxy
-    cameraProxy = nil
-    if cam and cam.Parent then
-        pcall(function()
-            if cam.CameraSubject == oldProxy then
-                local char = player.Character
-                local hum = char and char:FindFirstChildOfClass('Humanoid')
-                if hum then
-                    cam.CameraSubject = hum
-                elseif cameraOldSubject and cameraOldSubject.Parent then
-                    cam.CameraSubject = cameraOldSubject
-                end
-            end
-            if cam.CameraType == Enum.CameraType.Scriptable then
-                cam.CameraType = Enum.CameraType.Custom
-            elseif cameraOldType and cameraOldType ~= Enum.CameraType.Scriptable then
-                cam.CameraType = cameraOldType
             end
         end)
-    end
-    if oldProxy then pcall(function() oldProxy:Destroy() end) end
-    cameraView = nil
-    cameraOldType = nil
-    cameraOldSubject = nil
-end
+        if not ok then logMsg("Farm error: "..tostring(err)) end
 
-local function startStableCamera()
-    if cameraActive then return end
-    local cam = workspace.CurrentCamera
-    local focus = cameraFocus()
-    if not cam or not focus then return end
-    cameraView = cam
-    cameraOldType = cam.CameraType
-    cameraOldSubject = cam.CameraSubject
-    local part = Instance.new('Part')
-    part.Name = 'CHINO_V8_CAMERA_SUBJECT_LOCAL'
-    part.Archivable = false
-    part.Size = Vector3.new(0.2, 0.2, 0.2)
-    part.Transparency = 1
-    part.Anchored = true
-    part.CanCollide = false
-    part.CanTouch = false
-    part.CanQuery = false
-    part.CastShadow = false
-    part.CFrame = CFrame.new(focus)
-    part.Parent = workspace
-    cameraProxy = part
-    cameraActive = true
-    cam.CameraType = Enum.CameraType.Custom
-    if not (environment.CHINO_TOUCH_VIEW and environment.CHINO_TOUCH_VIEW.Parent
-        and environment.CHINO_TOUCH_VIEW.Health > 0) then
-        cam.CameraSubject = part
-    end
-    RunService:BindToRenderStep(cameraRenderName,
-        Enum.RenderPriority.Camera.Value - 1, function()
-        if not cameraActive then return end
-        local nowCam = workspace.CurrentCamera
-        local pos = cameraFocus()
-        if not nowCam or not pos or not carSeat or not ring.Visible
-            or getSeatedPart() ~= carSeat or not cameraProxy then
-            stopStableCamera()
-            return
-        end
-        cameraProxy.CFrame = CFrame.new(pos)
-        if cameraView ~= nowCam then cameraView = nowCam end
-        if nowCam.CameraType ~= Enum.CameraType.Custom then
-            nowCam.CameraType = Enum.CameraType.Custom
-        end
-        local view = environment.CHINO_TOUCH_VIEW
-        local subject = (view and view.Parent and view.Health > 0) and view or cameraProxy
-        if nowCam.CameraSubject ~= subject then
-            nowCam.CameraSubject = subject
+        if cicloId == id then
+            autoActivo = false
+            esperandoEntrega = false
+            setToggleSilent(false)
         end
     end)
 end
 
-local function clearVehicle()
-    nativeUI.restore()
-    stopStableCamera()
-    clearSteeringConstraint()
-    carModel = nil
-    carSeat = nil
-    carRoot = nil
-    initialSeatForward = nil
-    desiredWorldForward = nil
-    gestureCameraForward = nil
-    hasSteered = false
-    dragging = false
-    dragInput = nil
-    dragStartPosition = nil
-    moveInputActive = false
-    steeringEdgeEngaged = false
-    lastPolledTouchX, lastPolledTouchY = nil, nil
-    desiredAngle = 0
-    ring.Visible = true -- V41 CAMBIO: el volante queda visible al bajarse
-    drawKnob()
-    wheelUI.resetVisual()
-end
-
-local function createMovementConstraints()
-    if not carSeat or not carRoot or carRoot.Anchored or not carModel then return end
-    moveAttachment = Instance.new('Attachment')
-    moveAttachment.Name = 'CHINO_MOVE_ATTACHMENT'
-    moveAttachment.Parent = carRoot
-    moveMotor = Instance.new('LinearVelocity')
-    moveMotor.Name = 'CHINO_MOVE_CAR_FRONT_ONLY'
-    moveMotor.Attachment0 = moveAttachment
-    moveMotor.RelativeTo = Enum.ActuatorRelativeTo.World
-    moveMotor.VelocityConstraintMode = Enum.VelocityConstraintMode.Vector
-    moveMotor.ForceLimitsEnabled = true
-    moveMotor.ForceLimitMode = Enum.ForceLimitMode.PerAxis
-    local maxForce = math.max(8000, carRoot.AssemblyMass * 780)
-    moveMotor.MaxAxesForce = Vector3.new(maxForce, 0, maxForce)
-    moveMotor.VectorVelocity = Vector3.zero
-    moveMotor.Enabled = false
-    moveMotor.Parent = carRoot
-    antiDriftForce = Instance.new('VectorForce')
-    antiDriftForce.Name = 'CHINO_V29_NO_SIDE_SLIDE'
-    antiDriftForce.Attachment0 = moveAttachment
-    antiDriftForce.RelativeTo = Enum.ActuatorRelativeTo.World
-    antiDriftForce.ApplyAtCenterOfMass = true
-    antiDriftForce.Force = Vector3.zero
-    antiDriftForce.Enabled = false
-    antiDriftForce.Parent = carRoot
-    local detectedSpeed = MOVE_CAR_FALLBACK_SPEED
-    if carSeat:IsA('VehicleSeat') then
-        local ok, maxSpeed = pcall(function() return carSeat.MaxSpeed end)
-        if ok and type(maxSpeed) == 'number' and maxSpeed >= 22 and maxSpeed <= MOVE_CAR_MAX_SPEED then
-            detectedSpeed = maxSpeed
-        end
-    end
-    moveSpeed = math.clamp(detectedSpeed, 22, MOVE_CAR_MAX_SPEED)
-end
-
-local function brakeMoveCar()
-    moveInputActive = false
-    moveVelocityGoal = Vector3.zero
-    if not wheelPausedBySnap() and moveMotor and moveMotor.Parent and carRoot and carRoot.Parent then
-        local f=math.max(8000,carRoot.AssemblyMass*1050)
-        moveMotor.MaxAxesForce=Vector3.new(f,0,f)
-        moveMotor.VectorVelocity=Vector3.zero
-        moveMotor.Enabled=true
-    end
-end
-
-local function updateMoveCar(dt)
-    if not moveMotor or not moveMotor.Parent or not carSeat or not carSeat.Parent
-        or not carRoot or not carRoot.Parent then return end
-    local step = math.clamp(dt or 0, 0, 0.06)
-    if step <= 0 then return end
-    local active = dragging and dragInput and ring.Visible and moveInputActive
-    if not active and not hasSteered then
-        moveMotor.Enabled = false
-        moveVelocityGoal = Vector3.zero
-        return
-    end
-    local velocity = carRoot.AssemblyLinearVelocity
-    local physical = Vector3.new(velocity.X, 0, velocity.Z)
-    local current = physical
-    local goal = Vector3.zero
-    local acceleration = MOVE_CAR_BRAKE_PER_SECOND
-    local force=math.max(8000,carRoot.AssemblyMass*(active and 780 or 1050))
-    moveMotor.MaxAxesForce=Vector3.new(force,0,force)
-    if active then
-        local spinning = wheelSpinActive()
-        local look = spinning and (desiredWorldForward or initialSeatForward)
-            or carSeat.CFrame.LookVector
-        local flat = Vector3.new(look.X, 0, look.Z)
-        if flat.Magnitude > 0.02 then
-            local front = flat.Unit
-            local target = desiredWorldForward or initialSeatForward
-            local error = (not spinning and target)
-                and math.acos(math.clamp(front:Dot(target), -1, 1)) or 0
-            local curve = math.clamp(error / math.rad(105), 0, 1)
-            local speedFactor = spinning and 1 or
-                (1 - (1 - MOVE_CAR_TURN_MIN_SPEED) * curve)
-            acceleration = math.clamp(
-                tonumber(environment.CHINO_HUB_WHEEL_DRIVE_ACCEL)
-                    or MOVE_CAR_ACCEL_PER_SECOND, 40, 200)
-            local selectedSpeed = math.clamp(
-                tonumber(environment.CHINO_HUB_WHEEL_DRIVE_SPEED)
-                    or moveSpeed, 25, 180)
-            local targetForwardSpeed = selectedSpeed * speedFactor
-            local forwardSpeed = current:Dot(front)
-            local speedDelta = math.clamp(targetForwardSpeed - forwardSpeed,
-                -acceleration * step, acceleration * step)
-            local nextForward = forwardSpeed + speedDelta
-            goal = front * math.max(0,nextForward)
-        end
-    else
-        goal = Vector3.zero
-    end
-    goal = Vector3.new(goal.X, 0, goal.Z)
-    moveVelocityGoal = goal
-    moveMotor.VectorVelocity = goal
-    moveMotor.Enabled = true
-end
-
-local function updateAntiDrift(dt)
-    if not antiDriftForce or not antiDriftForce.Parent or not carRoot
-        or not carRoot.Parent or not carSeat or not carSeat.Parent then return end
-    local active = dragging and dragInput and moveInputActive and ring.Visible
-    if not active and (not moveMotor or not moveMotor.Enabled) then
-        antiDriftForce.Force = Vector3.zero
-        antiDriftForce.Enabled = false
-        return
-    end
-    local side = carSeat.CFrame.RightVector
-    local sideFlat = Vector3.new(side.X, 0, side.Z)
-    if sideFlat.Magnitude < 0.01 then return end
-    sideFlat = sideFlat.Unit
-    local velocity = carRoot.AssemblyLinearVelocity
-    local lateralSpeed = Vector3.new(velocity.X, 0, velocity.Z):Dot(sideFlat)
-    local acceleration = math.clamp(-lateralSpeed * ANTI_DRIFT_SIDE_DAMPING,
-        -ANTI_DRIFT_MAX_LATERAL_ACCEL, ANTI_DRIFT_MAX_LATERAL_ACCEL)
-    local targetForce = sideFlat * (acceleration * carRoot.AssemblyMass)
-    local mix = math.clamp((dt or 0) * ANTI_DRIFT_FORCE_RESPONSE, 0, 1)
-    antiDriftForce.Force = antiDriftForce.Force:Lerp(targetForce, mix)
-    antiDriftForce.Enabled = true
-end
-
-getSeatedPart = function()
-    local character = player.Character
-    local humanoid = character and character:FindFirstChildOfClass('Humanoid')
-    local seat = humanoid and humanoid.SeatPart
-    if not seat or not seat:IsDescendantOf(workspace) then return nil end
-    return seat
-end
-
-local function refreshVehicle()
-    local seat = getSeatedPart()
-    if not seat then
-        if carModel then clearVehicle() end
-        return
-    end
-    if seat == carSeat and carModel and carModel.Parent then
-        if not cameraActive then startStableCamera() end
-        return
-    end
-    local model = findVehicle(seat)
-    if not model then
-        if carModel then clearVehicle() end
-        return
-    end
-    carModel = model
-    carSeat = seat
-    clearSteeringConstraint()
-    carRoot = seat.AssemblyRootPart or seat
-    if carRoot:IsDescendantOf(player.Character) then
-        carRoot = seat
-    end
-    if not carRoot.Anchored then
-        levelRootToSeat = carRoot.CFrame:ToObjectSpace(seat.CFrame)
-        alignmentAttachment = Instance.new('Attachment')
-        alignmentAttachment.Name = 'CHINO_V25_FULL_DIRECTION_ATTACHMENT'
-        alignmentAttachment.Parent = carRoot
-        angularMotor = Instance.new('AlignOrientation')
-        angularMotor.Name = 'CHINO_V25_FULL_360_AND_UPRIGHT'
-        angularMotor.Mode = Enum.OrientationAlignmentMode.OneAttachment
-        angularMotor.AlignType = Enum.AlignType.AllAxes
-        angularMotor.Attachment0 = alignmentAttachment
-        angularMotor.RigidityEnabled = false
-        angularMotor.Responsiveness = TURN_FIXED_RESPONSIVENESS
-        angularMotor.MaxAngularVelocity = TURN_FIXED_MAX_ANGULAR_VELOCITY
-        angularMotor.MaxTorque = math.clamp(carRoot.AssemblyMass * 110000,
-            1500000, 145000000)
-        angularMotor.CFrame = carRoot.CFrame
-        angularMotor.Enabled = true
-        angularMotor.Parent = carRoot
-    else
-        warn('[CHINO V25] Vehiculo anclado: no se puede girar fisicamente.')
-    end
-    createMovementConstraints()
-    -- V41 CAMBIO: createHover() desactivado. El carro NO vuela.
-    -- Se apoya en sus ruedas con la fisica normal de Roblox.
-    local forward = seat.CFrame.LookVector
-    local flat = Vector3.new(forward.X, 0, forward.Z)
-    initialSeatForward = (flat.Magnitude > 0.001) and flat.Unit or Vector3.new(0, 0, -1)
-    desiredAngle = 0
-    desiredWorldForward = initialSeatForward
-    gestureCameraForward = nil
-    hasSteered = false
-    dragging = false
-    dragInput = nil
-    dragStartPosition = nil
-    moveInputActive = false
-    steeringEdgeEngaged = false
-    lastPolledTouchX, lastPolledTouchY = nil, nil
-    ring.Visible = true
-    nativeUI.hideAll()
-    restoreCollisionGuard()
-    phaseOps.restorePhasePlus()
-    drawKnob()
-    wheelUI.resetVisual()
-    startStableCamera()
-end
-
-local function actualHeading()
-    if not initialSeatForward or not carSeat or not carSeat.Parent then return nil end
-    local look = carSeat.CFrame.LookVector
-    local flat = Vector3.new(look.X, 0, look.Z)
-    if flat.Magnitude < 1e-5 then return nil end
-    flat = flat.Unit
-    local crossY = initialSeatForward:Cross(flat).Y
-    local dot = math.clamp(initialSeatForward:Dot(flat), -1, 1)
-    return math.atan2(-crossY, dot)
-end
-
-local function shortestAngleDelta(delta)
-    return (delta + math.pi) % (2 * math.pi) - math.pi
-end
-
-local function readActualYawContinuous()
-    local raw = actualHeading()
-    if raw == nil then return actualAngleUnwrapped end
-    if lastActualRaw == nil then
-        actualAngleUnwrapped = raw
-    else
-        actualAngleUnwrapped = actualAngleUnwrapped
-            + shortestAngleDelta(raw - lastActualRaw)
-    end
-    lastActualRaw = raw
-    return actualAngleUnwrapped
-end
-
-local function trackTargetYawContinuous()
-    if not desiredWorldForward or not initialSeatForward then return end
-    local raw = math.atan2(
-        -initialSeatForward:Cross(desiredWorldForward).Y,
-        math.clamp(initialSeatForward:Dot(desiredWorldForward), -1, 1))
-    if lastDesiredRaw == nil then
-        local actual = readActualYawContinuous()
-        local actualRaw = actualHeading() or raw
-        desiredAngleUnwrapped = actual + shortestAngleDelta(raw - actualRaw)
-        turnSetpointUnwrapped = actual
-    else
-        desiredAngleUnwrapped = desiredAngleUnwrapped
-            + shortestAngleDelta(raw - lastDesiredRaw)
-    end
-    lastDesiredRaw = raw
-end
-
-local function cameraHorizontalForward()
-    local cam = workspace.CurrentCamera
-    if cam then
-        local look = cam.CFrame.LookVector
-        local flat = Vector3.new(look.X, 0, look.Z)
-        if flat.Magnitude > 0.01 then return flat.Unit end
-        local right = cam.CFrame.RightVector
-        local fallback = Vector3.new(right.Z, 0, -right.X)
-        if fallback.Magnitude > 0.01 then return fallback.Unit end
-    end
-    return initialSeatForward or Vector3.new(0, 0, -1)
-end
-
-local function updateCameraRelativeHeading()
-    if not live or not initialSeatForward or not carSeat or not carSeat.Parent then return end
-    if not (dragging and dragInput and moveInputActive and steeringEdgeEngaged) then return end
-    local currentCameraForward = cameraHorizontalForward()
-    gestureCameraForward = currentCameraForward
-    local wanted = CFrame.Angles(0, -desiredAngle, 0)
-        :VectorToWorldSpace(currentCameraForward)
-    local flatWanted = Vector3.new(wanted.X, 0, wanted.Z)
-    if flatWanted.Magnitude > 0.001 then
-        desiredWorldForward = flatWanted.Unit
-        trackTargetYawContinuous()
-    end
-end
-
-local function applySelectedHeading(dt)
-    if not live or not initialSeatForward then return end
-    if not carSeat or not carSeat.Parent or getSeatedPart() ~= carSeat then return end
-    if not carRoot or not carRoot.Parent or carRoot.Anchored then return end
-    if not angularMotor or not angularMotor.Parent or not levelRootToSeat then return end
-    local actualYaw = readActualYawContinuous()
-    if dragging and dragInput and moveInputActive and steeringEdgeEngaged
-        and lastDesiredRaw ~= nil then
-        local errorContinuo = desiredAngleUnwrapped - actualYaw
-        turnSetpointUnwrapped = actualYaw
-            + math.clamp(errorContinuo,
-                -TURN_MAX_PHYSICAL_LEAD, TURN_MAX_PHYSICAL_LEAD)
-    end
-    local targetFront = CFrame.Angles(0, -turnSetpointUnwrapped, 0)
-        :VectorToWorldSpace(initialSeatForward)
-    local frontFlat = Vector3.new(targetFront.X, 0, targetFront.Z)
-    if frontFlat.Magnitude < 0.001 then return end
-    local seatUpright = CFrame.lookAt(Vector3.zero, frontFlat.Unit, Vector3.yAxis)
-    angularMotor.CFrame = seatUpright * levelRootToSeat:Inverse()
-    angularMotor.Responsiveness = TURN_FIXED_RESPONSIVENESS
-    local velocity=carRoot.AssemblyLinearVelocity
-    local speed=Vector3.new(velocity.X,0,velocity.Z).Magnitude
-    local turnScale=1-0.32*math.clamp((speed-30)/100,0,1)
-    angularMotor.MaxAngularVelocity = TURN_FIXED_MAX_ANGULAR_VELOCITY*turnScale
-    angularMotor.Enabled = true
-end
-
-local function updateCarLevel()
-    applySelectedHeading()
-end
-
-local function setAngleFromPoint(position)
-    if not live or not ring.Visible or not initialSeatForward
-        or not dragStartPosition then return end
-    local relativeX = position.X - dragStartPosition.X
-    local relativeY = position.Y - dragStartPosition.Y
-    local radiusSquared = relativeX * relativeX + relativeY * relativeY
-    if not steeringEdgeEngaged then
-        steeringEdgeEngaged = radiusSquared >=
-            JOYSTICK_DIRECTION_DEADZONE_PX * JOYSTICK_DIRECTION_DEADZONE_PX
-    elseif radiusSquared <= JOYSTICK_DIRECTION_RELEASE_PX * JOYSTICK_DIRECTION_RELEASE_PX then
-        steeringEdgeEngaged = false
-    end
-    if not steeringEdgeEngaged then
-        if moveInputActive then
-            turnSetpointUnwrapped = readActualYawContinuous()
-        end
-        lastDesiredRaw = nil
-        moveInputActive = false
-        drawKnob(relativeX, relativeY)
-        brakeMoveCar()
-        return
-    end
-    moveInputActive = true
-    desiredAngle = math.atan2(relativeX, -relativeY)
-    updateCameraRelativeHeading()
-    hasSteered = true
-    drawKnob(relativeX, relativeY)
-    applySelectedHeading()
-end
-
-local function startDrag(input)
-    if input.UserInputType ~= Enum.UserInputType.Touch
-        and input.UserInputType ~= Enum.UserInputType.MouseButton1 then
-        return
-    end
-    if not ring.Visible or dragging then return end
-    local ballCenter = knob.AbsolutePosition + knob.AbsoluteSize * .5
-    local finger2D = Vector2.new(input.Position.X, input.Position.Y)
-    local diff = finger2D - ballCenter
-    local touchRadius = knob.AbsoluteSize.X * .5 + 9
-    if diff:Dot(diff) > touchRadius * touchRadius then return end
-    if wheelUI.tween then wheelUI.tween:Cancel(); wheelUI.tween=nil end
-    wheelUI.lastAngle=wheelUI.angleAt(input.Position)
-    wheelUI.cumulativeAngle=wheelUI.visual.Rotation
-    dragging = true
-    dragInput = input
-    dragStartPosition = finger2D
-    gestureCameraForward = cameraHorizontalForward()
-    lastDesiredRaw = nil
-    if initialSeatForward then
-        turnSetpointUnwrapped = readActualYawContinuous()
-    end
-    moveInputActive = false
-    steeringEdgeEngaged = false
-    lastPolledTouchX, lastPolledTouchY = nil, nil
-    setAngleFromPoint(input.Position)
-end
-connect(wheelUI.touchSurface.InputBegan, startDrag)
-connect(UserInputService.InputChanged, function(input)
-    if not dragging then return end
-    if dragInput and dragInput.UserInputType == Enum.UserInputType.Touch then
-        if input == dragInput then setAngleFromPoint(input.Position) end
-    elseif input.UserInputType == Enum.UserInputType.MouseMovement then
-        setAngleFromPoint(input.Position)
-    end
-end)
-connect(UserInputService.TouchMoved, function(input)
-    if dragging and dragInput == input then
-        setAngleFromPoint(input.Position)
-    end
-end)
-
-connect(RunService.RenderStepped, function()
-    if not live or not dragging or not dragInput or not ring.Visible then return end
-    if dragInput.UserInputType ~= Enum.UserInputType.Touch then return end
-    local finger = dragInput.Position
-    if not finger then return end
-    if not lastPolledTouchX or math.abs(finger.X - lastPolledTouchX) >= .15
-        or math.abs(finger.Y - lastPolledTouchY) >= .15 then
-        lastPolledTouchX, lastPolledTouchY = finger.X, finger.Y
-        setAngleFromPoint(finger)
-    end
-end)
-
-RunService:BindToRenderStep(cameraSteerRenderName,
-    Enum.RenderPriority.Camera.Value + 1, function()
-        if live then updateCameraRelativeHeading() end
-    end)
-
-connect(UserInputService.InputEnded, function(input)
-    if not dragging then return end
-    if input == dragInput or (dragInput and
-        dragInput.UserInputType == Enum.UserInputType.MouseButton1 and
-        input.UserInputType == Enum.UserInputType.MouseButton1) then
-        dragging = false
-        dragInput = nil
-        dragStartPosition = nil
-        gestureCameraForward = nil
-        moveInputActive = false
-        steeringEdgeEngaged = false
-        if initialSeatForward then
-            turnSetpointUnwrapped = readActualYawContinuous()
-            desiredAngleUnwrapped = turnSetpointUnwrapped
-        end
-        lastDesiredRaw = nil
-        lastPolledTouchX, lastPolledTouchY = nil, nil
-        if hasSteered then brakeMoveCar() end
-        drawKnob()
-        wheelUI.resetVisual()
-    end
-end)
-
-connect(RunService.PreSimulation, function(dt)
-    if live and carModel and carModel.Parent and not wheelPausedBySnap() then
-        updateCameraRelativeHeading()
-        if not wheelSpinActive() then
-            applySelectedHeading(dt)
-            updateAntiDrift(dt)
-        end
-    end
-end)
-
-local scanAccumulator = 0
-connect(RunService.Heartbeat, function(dt)
-    if not live then return end
-    scanAccumulator = scanAccumulator + dt
-    if scanAccumulator >= .20 then
-        scanAccumulator = 0
-        refreshVehicle()
-    end
-    if not carModel or not carModel.Parent then return end
-    if not carSeat or getSeatedPart() ~= carSeat then
-        clearVehicle()
-        return
-    end
-    if wheelPausedBySnap() then
-        wheelSuspendedLastFrame = true
-        if moveMotor then moveMotor.Enabled = false end
-        if antiDriftForce then
-            antiDriftForce.Enabled = false
-            antiDriftForce.Force = Vector3.zero
-        end
-        if angularMotor then angularMotor.Enabled = false end
-        setAllHoverForces(0)
-        return
-    end
-    if wheelUnderSnap() then
-        wheelSuspendedLastFrame = true
-        if angularMotor and angularMotor.Parent then angularMotor.Enabled = true end
-        setAllHoverForces(0)
-        updateCarLevel()
-        updateMoveCar(dt)
-        return
-    end
-    if wheelSpinActive() then
-        wheelSpinWasActive=true
-        if angularMotor then angularMotor.Enabled=false end
-        if antiDriftForce then
-            antiDriftForce.Enabled=false
-            antiDriftForce.Force=Vector3.zero
-        end
-        updateHover(dt)
-        updateMoveCar(dt)
-        return
-    end
-    if wheelSpinWasActive then
-        wheelSpinWasActive=false
-        turnSetpointUnwrapped=readActualYawContinuous()
-        desiredAngleUnwrapped=turnSetpointUnwrapped
-        lastDesiredRaw=nil
-        if angularMotor and angularMotor.Parent then
-            angularMotor.CFrame=carRoot.CFrame
-            angularMotor.Enabled=true
-        end
-    end
-    if wheelSuspendedLastFrame then
-        wheelSuspendedLastFrame = false
-        hoverFilteredGround = nil
-        hoverLastGroundAt = 0
-        hoverAccum = HOVER_UPDATE_INTERVAL
-        hoverEnteredAt = os.clock() - HOVER_SEAT_SETTLE_SECONDS
-        hoverSmoothedAcceleration = 0
-        if angularMotor and angularMotor.Parent then
-            angularMotor.CFrame = carRoot.CFrame
-            angularMotor.Enabled = true
-        end
-        -- V41 CAMBIO: no recrear hover. El carro sigue sin volar tras Snap/TP.
-        -- if not hoverForce or not hoverForce.Parent then createHover() end
-    end
-    updateCarLevel()
-    -- V41 CAMBIO: updateHover(dt) desactivado. El carro NO vuela.
-    updateMoveCar(dt)
-end)
-
-local function stop()
-    live = false
-    nativeUI.restore()
-    if environment.CHINO_HUB_WHEEL_IS_DRIVING == chinoWheelDriving then
-        environment.CHINO_HUB_WHEEL_IS_DRIVING = nil
-    end
-    pcall(function() RunService:UnbindFromRenderStep(cameraSteerRenderName) end)
-    for _, connection in ipairs(connections) do
-        pcall(function() connection:Disconnect() end)
-    end
-    clearVehicle()
-    pcall(function() gui:Destroy() end)
-    if environment.CHINO_ONLY_DIRECTION_STOP == stop then
-        environment.CHINO_ONLY_DIRECTION_STOP = nil
-    end
-end
-environment.CHINO_ONLY_DIRECTION_STOP = stop
-refreshVehicle()
-
--- ============================================================
--- AUTO-SEAT V41: disponible SOLO por comando manual (RightShift)
--- ============================================================
-local autoSeatBusy = false
-
-local function findNearestVehicleSeat(maxDist)
-    maxDist = maxDist or 600
-    local character = player.Character
-    if not character then return nil end
-    local root = character:FindFirstChild("HumanoidRootPart")
-    if not root then return nil end
-    local vf = workspace:FindFirstChild("Vehicles")
-    local searchIn = vf or workspace
-    local bestSeat, bestDist = nil, maxDist
-    for _, obj in ipairs(searchIn:GetDescendants()) do
-        if obj:IsA("VehicleSeat") and obj.Enabled and not obj.Occupant then
-            local d = (obj.Position - root.Position).Magnitude
-            if d < bestDist then
-                bestDist = d
-                bestSeat = obj
-            end
-        end
-    end
-    return bestSeat, bestDist
-end
-
-local function tryAutoSeat()
-    if autoSeatBusy then return false end
-    local character = player.Character
-    if not character then return false end
-    local hum  = character:FindFirstChildOfClass("Humanoid")
-    local root = character:FindFirstChild("HumanoidRootPart")
-    if not hum or not root then return false end
-    if hum.SeatPart then return true end
-
-    local seat = findNearestVehicleSeat()
-    if not seat then
-        warn("[CHINO V41] No hay ningun auto cercano para subir.")
-        return false
-    end
-
-    autoSeatBusy = true
-
+local function toqueAntiAfk()
     pcall(function()
-        character:PivotTo(seat.CFrame * CFrame.new(0, 2.5, 0))
-    end)
-
-    task.delay(0.30, function()
-        if not hum.SeatPart and seat.Parent then
-            pcall(function() seat:Sit(hum) end)
+        if VirtualUser then
+            VirtualUser:CaptureController()
+            VirtualUser:ClickButton2(Vector2.new(0, 0))
         end
     end)
-
-    task.delay(0.65, function()
-        if not hum.SeatPart and seat.Parent then
-            local prompt = seat:FindFirstChildWhichIsA("ProximityPrompt", true)
-            if prompt then
-                pcall(function()
-                    prompt:InputHoldBegin()
-                    task.wait(0.05)
-                    prompt:InputHoldEnd()
-                end)
-            end
-        end
-    end)
-
-    task.delay(1.2, function() autoSeatBusy = false end)
-    return true
 end
 
--- V41 CAMBIO: subida automatica DESACTIVADA.
--- Para subir manualmente: RightShift o getgenv().CHINO_V41_AUTO_SEAT()
--- task.delay(1.5, function() if live then tryAutoSeat() end end)
+pcall(function()
+    if _G.__RickAfk then pcall(function() _G.__RickAfk:Disconnect() end) end
+    _G.__RickAfk = player.Idled:Connect(toqueAntiAfk)
+end)
 
-connect(UserInputService.InputBegan, function(input, gp)
-    if gp then return end
-    if input.KeyCode == Enum.KeyCode.RightShift then
-        tryAutoSeat()
+task.spawn(function()
+    while true do
+        task.wait(INTERVALO_ANTI_AFK)
+        if autoActivo then toqueAntiAfk() end
     end
 end)
 
-environment.CHINO_V41_AUTO_SEAT = tryAutoSeat
--- ============================================================
-
-warn('[CHINO V41] Volante visible sin carro, SIN vuelo. RightShift o CHINO_V41_AUTO_SEAT() para subir.')
+logMsg("rick and farm listo.")
