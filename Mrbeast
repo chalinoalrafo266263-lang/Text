@@ -1,547 +1,975 @@
+local WindUI = loadstring(game:HttpGet("https://raw.githubusercontent.com/Footagesus/WindUI/main/dist/main.lua"))()
+
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
-local TeleportService = game:GetService("TeleportService")
-local HttpService = game:GetService("HttpService")
+local UserInputService = game:GetService("UserInputService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local VirtualInputManager = nil
-pcall(function() VirtualInputManager = game:GetService("VirtualInputManager") end)
-local VirtualUser = nil
-pcall(function() VirtualUser = game:GetService("VirtualUser") end)
-local GuiService = game:GetService("GuiService")
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
-local player = Players.LocalPlayer
-if not player then return end
-local playerGui = player:WaitForChild("PlayerGui", 10)
-if not playerGui then return end
+local FOV = 200
+local AimEnabled = false
+local FOVEnabled = false
+local WallCheck = true
+local AimTarget = "Head"
+local Smoothness = 1
+local IgnoredPlayers = {}
 
-local Coordenadas = {
-    ["PrimerTP"] = CFrame.new(814.23, 254.37, -2143.20),
-    ["106"] = CFrame.new(852.99, 274.25, -2146.08),
-    ["105"] = CFrame.new(830.40, 274.25, -2146.64),
-    ["104"] = CFrame.new(805.47, 274.25, -2146.47),
-    ["103"] = CFrame.new(754.59, 274.25, -2147.06),
-    ["102"] = CFrame.new(732.42, 274.25, -2146.94),
-    ["101"] = CFrame.new(709.89, 274.25, -2146.45),
-    ["204"] = CFrame.new(807.45, 289.25, -2148.21),
-    ["205"] = CFrame.new(831.05, 289.25, -2146.72),
-    ["206"] = CFrame.new(854.30, 289.25, -2147.10),
-    ["203"] = CFrame.new(757.47, 289.25, -2146.70),
-    ["202"] = CFrame.new(733.03, 289.25, -2147.75),
-    ["201"] = CFrame.new(709.24, 289.25, -2146.94),
-    ["306"] = CFrame.new(853.46, 304.25, -2147.70),
-    ["307"] = CFrame.new(828.98, 304.25, -2148.29),
-    ["304"] = CFrame.new(807.26, 304.25, -2147.60),
-    ["303"] = CFrame.new(755.42, 304.25, -2146.17),
-    ["302"] = CFrame.new(732.17, 304.25, -2147.14),
-    ["301"] = CFrame.new(709.00, 304.25, -2147.14),
-    ["406"] = CFrame.new(852.46, 319.81, -2148.46),
-    ["405"] = CFrame.new(829.44, 319.25, -2147.59),
-    ["404"] = CFrame.new(806.47, 319.25, -2147.36),
-    ["403"] = CFrame.new(754.37, 319.25, -2148.59),
-    ["402"] = CFrame.new(730.98, 319.25, -2147.64),
-    ["401"] = CFrame.new(707.84, 319.83, -2147.85),
-    ["506"] = CFrame.new(852.75, 334.25, -2148.13),
-    ["505"] = CFrame.new(829.67, 334.25, -2147.94),
-    ["504"] = CFrame.new(806.47, 334.25, -2148.31),
-    ["503"] = CFrame.new(754.72, 334.25, -2148.96),
-    ["502"] = CFrame.new(730.67, 334.25, -2148.30),
-    ["501"] = CFrame.new(707.39, 334.45, -2148.23),
-}
+local ESPName = false
+local ESPHealthBar = false
+local ESPHighlight = false
+local ESPInventory = false
+local ESPDistance = 1000000
+local MAX_WEAPON_ICONS = 5
+local WEAPON_ICON_SIZE = 28
+local WEAPON_SLOT_W = 62
+local WEAPON_NAME_H = 22
+local WEAPON_ICON_PAD = 2
+local WEAPON_ROW_H = WEAPON_ICON_SIZE + 2 + WEAPON_NAME_H
 
-local ModosNivel = {
-    { texto = "Nivel 1 (1 pedido)",  pedidos = 1 },
-    { texto = "Nivel 10 (2 pedidos)", pedidos = 2 },
-    { texto = "Nivel 60 (3 pedidos)", pedidos = 3 },
-}
+local FlyEnabled = false
+local FlySpeed = 65
 
-local TIEMPO_ESPERA_ENTREGA  = 0.25
-local ESPERA_ENTRE_RECOGIDAS = 0.30
-local RADIO_PUNTO            = 20
-local MAX_FALLOS_DETECCION   = 0
-local REINTENTOS_DETECCION   = 4
-local ESPERA_REINTENTO       = 0.4
-local INTERVALO_ANTI_AFK     = 120
+local VehicleModEnabled = false
+local VehicleSpeed = 80
 
-local RUTA_POSTULACION     = Vector3.new(825.596, 254.651, -2141.946)
-local TEXTO_BOTON_APLICAR  = "aplicar"
-local ESPERA_POPUP_APLICAR = 10
-local RADIO_BUSCAR_SILLA   = 80
+-- ================= FOV (poligono blanco) =================
+local FOV_SIDES = 12
+local FOV_THICKNESS = 2
 
-local SALTAR_SERVIDOR_AL_MORIR = true
-local URL_LISTA_SERVIDORES = "https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=Asc&limit=100"
-local ESPERA_ANTES_DE_SALTAR = 1.0
+local FOVGui = Instance.new("ScreenGui")
+FOVGui.Name = "RickFOV"
+FOVGui.ResetOnSpawn = false
+FOVGui.IgnoreGuiInset = true
+FOVGui.Parent = PlayerGui
 
-local indiceModo = 2
-local puntoActual = "106"
-local autoActivo = false
-local esperandoEntrega = false
-local cicloId = 0
-local entregasTotales = 0
-
-local function logMsg(txt) pcall(function() print("[Rick] "..tostring(txt)) end) end
-
-local function httpGet(url)
-    local ok, res = pcall(function()
-        if game.HttpGet then return game.HttpGet(url) end
-        if syn and syn.request then return (syn.request({Url=url,Method="GET"}) or {}).Body end
-        if type(http_request) == "function" then return (http_request({Url=url,Method="GET"}) or {}).Body end
-        if type(request) == "function" then return (request({Url=url,Method="GET"}) or {}).Body end
-    end)
-    return ok and res or nil
+local FOVLines = {}
+for i = 1, FOV_SIDES do
+	local line = Instance.new("Frame")
+	line.Name = "FOVLine" .. i
+	line.AnchorPoint = Vector2.new(0.5, 0.5)
+	line.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	line.BackgroundTransparency = 0.1
+	line.BorderSizePixel = 0
+	line.Visible = false
+	line.Parent = FOVGui
+	FOVLines[i] = line
 end
 
-local function obtenerPersonaje()
-    local ch = player.Character
-    if not ch or not ch.Parent then ch = player.CharacterAdded:Wait() end
-    local root = ch:WaitForChild("HumanoidRootPart", 5)
-    local hum = ch:FindFirstChildOfClass("Humanoid") or ch:WaitForChild("Humanoid", 5)
-    if hum and hum.Health <= 0 then
-        ch = player.CharacterAdded:Wait(); task.wait(1)
-        root = ch:WaitForChild("HumanoidRootPart", 5)
-        hum = ch:FindFirstChildOfClass("Humanoid") or ch:WaitForChild("Humanoid", 5)
-    end
-    return ch, root, hum
+local function updateFOVCircle()
+	-- el poligono rodea al circulo de deteccion (FOV / 2), asi todo lo que se apunta queda dentro
+	local apothem = FOV / 2
+	local radius = apothem / math.cos(math.pi / FOV_SIDES)
+	local step = 360 / FOV_SIDES
+	local verts = {}
+	for k = 1, FOV_SIDES do
+		local a = math.rad(-90 - step / 2 + (k - 1) * step)
+		verts[k] = Vector2.new(math.cos(a) * radius, math.sin(a) * radius)
+	end
+	for k = 1, FOV_SIDES do
+		local p1 = verts[k]
+		local p2 = verts[k % FOV_SIDES + 1]
+		local mid = (p1 + p2) / 2
+		local delta = p2 - p1
+		local line = FOVLines[k]
+		line.Position = UDim2.new(0.5, mid.X, 0.5, mid.Y)
+		line.Size = UDim2.fromOffset(delta.Magnitude + FOV_THICKNESS, FOV_THICKNESS)
+		line.Rotation = math.deg(math.atan2(delta.Y, delta.X))
+		line.Visible = FOVEnabled
+	end
+end
+updateFOVCircle()
+
+-- ================= JOYSTICK DEL VEHICULO =================
+local StickVector = Vector2.zero
+local stickTouch = nil
+
+local StickGui = Instance.new("ScreenGui")
+StickGui.Name = "RickVehicleStick"
+StickGui.ResetOnSpawn = false
+StickGui.IgnoreGuiInset = true
+StickGui.Enabled = false
+StickGui.Parent = PlayerGui
+
+local StickBase = Instance.new("Frame")
+StickBase.Name = "Base"
+StickBase.AnchorPoint = Vector2.new(0.5, 0.5)
+StickBase.Position = UDim2.new(0, 110, 0.4, 0)
+StickBase.Size = UDim2.fromOffset(130, 130)
+StickBase.BackgroundColor3 = Color3.fromRGB(20, 20, 24)
+StickBase.BackgroundTransparency = 0.35
+StickBase.BorderSizePixel = 0
+StickBase.Active = true
+StickBase.Parent = StickGui
+Instance.new("UICorner", StickBase).CornerRadius = UDim.new(1, 0)
+local StickBaseStroke = Instance.new("UIStroke", StickBase)
+StickBaseStroke.Color = Color3.fromRGB(255, 255, 255)
+StickBaseStroke.Thickness = 2
+StickBaseStroke.Transparency = 0.6
+
+local StickKnob = Instance.new("Frame")
+StickKnob.Name = "Knob"
+StickKnob.AnchorPoint = Vector2.new(0.5, 0.5)
+StickKnob.Position = UDim2.new(0.5, 0, 0.5, 0)
+StickKnob.Size = UDim2.fromOffset(56, 56)
+StickKnob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+StickKnob.BackgroundTransparency = 0.05
+StickKnob.BorderSizePixel = 0
+StickKnob.Parent = StickBase
+Instance.new("UICorner", StickKnob).CornerRadius = UDim.new(1, 0)
+
+local function setStick(pos)
+	local center = StickBase.AbsolutePosition + StickBase.AbsoluteSize / 2
+	local radius = StickBase.AbsoluteSize.X / 2
+	local delta = Vector2.new(pos.X, pos.Y) - center
+	if delta.Magnitude > radius then delta = delta.Unit * radius end
+	StickKnob.Position = UDim2.new(0.5, delta.X, 0.5, delta.Y)
+	StickVector = delta / radius
 end
 
-local function obtenerPosicion(inst)
-    if not inst then return nil end
-    if inst:IsA("BasePart") then return inst.Position end
-    if inst:IsA("Attachment") then return inst.WorldPosition end
-    if inst:IsA("Model") then
-        local hrp = inst:FindFirstChild("HumanoidRootPart") or inst.PrimaryPart
-        if hrp and hrp:IsA("BasePart") then return hrp.Position end
-        local p = inst:FindFirstChildWhichIsA("BasePart", true)
-        if p then return p.Position end
-    end
+local function resetStick()
+	stickTouch = nil
+	StickVector = Vector2.zero
+	StickKnob.Position = UDim2.new(0.5, 0, 0.5, 0)
 end
 
-local function puntoMasCercano(pos)
-    local nombre, dist = nil, math.huge
-    for n, cf in pairs(Coordenadas) do
-        if n ~= "PrimerTP" then
-            local d = (cf.Position - pos).Magnitude
-            if d < dist then dist, nombre = d, n end
-        end
-    end
-    return nombre, dist
-end
-
-local function detectarPuntosObjetivo(cant, excl)
-    cant, excl = cant or 1, excl or {}
-    local scores = {}
-    pcall(function()
-        for _, d in ipairs(workspace:GetDescendants()) do
-            local pos
-            if d:IsA("ProximityPrompt") and d.Enabled then pos = obtenerPosicion(d.Parent)
-            elseif d:IsA("Model") and d ~= player.Character and d:FindFirstChildOfClass("Humanoid") then pos = obtenerPosicion(d) end
-            if pos then
-                local n, dist = puntoMasCercano(pos)
-                if n and dist <= RADIO_PUNTO then
-                    local sc = dist + (excl[n] and 40 or 0)
-                    if not scores[n] or sc < scores[n] then scores[n] = sc end
-                end
-            end
-        end
-    end)
-    local c = {}
-    for n, s in pairs(scores) do table.insert(c, {n=n, s=s}) end
-    table.sort(c, function(a,b) return a.s < b.s end)
-    local out = {}
-    for i = 1, math.min(cant, #c) do table.insert(out, c[i].n) end
-    return out
-end
-
-local function resolverSiguiente(excl, respaldo, vigente)
-    for i = 1, REINTENTOS_DETECCION do
-        local e = detectarPuntosObjetivo(1, excl)
-        if e[1] then return e[1], true end
-        local s = detectarPuntosObjetivo(1, {})
-        if s[1] then return s[1], true end
-        if i < REINTENTOS_DETECCION then
-            if vigente and not vigente() then break end
-            task.wait(ESPERA_REINTENTO)
-        end
-    end
-    return respaldo, false
-end
-
-local function pulsarE(veces, pausa)
-    veces, pausa = veces or 1, pausa or 0.05
-    local _, root = obtenerPersonaje()
-    for _ = 1, veces do
-        if root and type(fireproximityprompt) == "function" then
-            pcall(function()
-                for _, d in ipairs(workspace:GetDescendants()) do
-                    if d:IsA("ProximityPrompt") and d.Enabled then
-                        local p = obtenerPosicion(d.Parent)
-                        if p and (p - root.Position).Magnitude <= (d.MaxActivationDistance + 8) then
-                            fireproximityprompt(d)
-                        end
-                    end
-                end
-            end)
-        end
-        if VirtualInputManager then
-            pcall(function() VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.E, false, game) end)
-            task.wait(0.03)
-            pcall(function() VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.E, false, game) end)
-        else task.wait(0.03) end
-        task.wait(pausa)
-    end
-end
-
-local function tpSentarE(cf, hacerE)
-    if not cf then return end
-    local _, root, hum = obtenerPersonaje()
-    if not root then return end
-    pcall(function()
-        root.AssemblyLinearVelocity = Vector3.zero
-        root.AssemblyAngularVelocity = Vector3.zero
-        root.CFrame = cf + Vector3.new(0, 1.2, 0)
-        if hum then hum.Sit = true end
-    end)
-    task.wait(0.05)
-    pcall(function() if hum and hum.Parent then hum.Sit = false end end)
-    pcall(function() RunService.Heartbeat:Wait() end)
-    task.wait(0.05)
-    if hacerE then pulsarE(2, 0.05) end
-end
-
-local saltando = false
-local function elegirServidor()
-    local body = httpGet(string.format(URL_LISTA_SERVIDORES, game.PlaceId))
-    if not body then return nil end
-    local ok, d = pcall(function() return HttpService:JSONDecode(body) end)
-    if not ok or not d or not d.data then return nil end
-    local c = {}
-    for _, s in ipairs(d.data) do
-        if s.id ~= game.JobId and (s.playing or 0) < (s.maxPlayers or 0) then
-            table.insert(c, s.id)
-        end
-    end
-    if #c == 0 then return nil end
-    return c[math.random(1, #c)]
-end
-
-local function saltarServidor()
-    if saltando then return end
-    saltando = true
-    task.spawn(function()
-        task.wait(ESPERA_ANTES_DE_SALTAR)
-        local d = elegirServidor()
-        pcall(function()
-            if d then TeleportService:TeleportToPlaceInstance(game.PlaceId, d, player)
-            else TeleportService:Teleport(game.PlaceId, player) end
-        end)
-        saltando = false
-    end)
-end
-
-local function conectarMuerte(ch)
-    local hum = ch:WaitForChild("Humanoid", 5)
-    if not hum then return end
-    hum.Died:Connect(function()
-        logMsg("Murió")
-        if SALTAR_SERVIDOR_AL_MORIR and autoActivo then saltarServidor() end
-    end)
-end
-player.CharacterAdded:Connect(conectarMuerte)
-if player.Character then conectarMuerte(player.Character) end
-
-local function buscarSilla(origen)
-    local mejor, md = nil, RADIO_BUSCAR_SILLA
-    pcall(function()
-        for _, d in ipairs(workspace:GetDescendants()) do
-            if d:IsA("Seat") and not d.Disabled and d.Occupant == nil then
-                local dist = (d.Position - origen).Magnitude
-                if dist <= md then mejor, md = d, dist end
-            end
-        end
-    end)
-    return mejor
-end
-
-local function sentar(silla)
-    local _, root, hum = obtenerPersonaje()
-    if not root or not hum then return false end
-    pcall(function()
-        root.AssemblyLinearVelocity = Vector3.zero
-        root.CFrame = silla.CFrame + Vector3.new(0, 2, 0)
-    end)
-    local t = os.clock()
-    while (os.clock() - t) < 2 do
-        if hum.SeatPart == silla then return true end
-        pcall(function() hum.Sit = true end)
-        task.wait(0.1)
-    end
-    return hum.SeatPart ~= nil
-end
-
-local function levantar()
-    local _, _, hum = obtenerPersonaje()
-    if not hum then return end
-    local t = os.clock()
-    while hum.SeatPart and (os.clock() - t) < 1.5 do
-        pcall(function()
-            hum.Sit = false
-            hum.Jump = true
-            hum:ChangeState(Enum.HumanoidStateType.Jumping)
-        end)
-        task.wait(0.1)
-    end
-end
-
-local function normalizar(txt)
-    txt = tostring(txt):gsub("<[^>]->", ""):gsub("^%s+", ""):gsub("%s+$", "")
-    return txt:lower()
-end
-
-local function esVisible(g)
-    local a = g
-    while a and a ~= playerGui do
-        if a:IsA("GuiObject") and not a.Visible then return false end
-        if a:IsA("ScreenGui") and not a.Enabled then return false end
-        a = a.Parent
-    end
-    return g.AbsoluteSize.X > 0 and g.AbsoluteSize.Y > 0
-end
-
-local function buscarAplicar()
-    for _, d in ipairs(playerGui:GetDescendants()) do
-        if d:IsA("TextButton") or d:IsA("TextLabel") then
-            local ok, txt = pcall(function() return d.Text end)
-            if ok and normalizar(txt) == TEXTO_BOTON_APLICAR and esVisible(d) then return d end
-        end
-    end
-end
-
-local function centroPantalla(obj)
-    local p, s = obj.AbsolutePosition, obj.AbsoluteSize
-    local x, y = p.X + s.X/2, p.Y + s.Y/2
-    local sc = obj:FindFirstAncestorOfClass("ScreenGui")
-    if not (sc and sc.IgnoreGuiInset) then
-        local ok, ins = pcall(function() return GuiService:GetGuiInset() end)
-        if ok and ins then y = y + ins.Y end
-    end
-    return x, y
-end
-
-local function clickBoton(obj)
-    local x, y = centroPantalla(obj)
-    local intentos = {
-        function() if VirtualUser then VirtualUser:CaptureController(); VirtualUser:ClickButton1(Vector2.new(x, y)) end end,
-        function()
-            if VirtualInputManager then
-                VirtualInputManager:SendMouseButtonEvent(x, y, 0, true, game, 1)
-                task.wait(0.05)
-                VirtualInputManager:SendMouseButtonEvent(x, y, 0, false, game, 1)
-            end
-        end,
-        function()
-            local b = obj
-            if not (b:IsA("TextButton") or b:IsA("ImageButton")) then
-                b = obj:FindFirstAncestorWhichIsA("TextButton") or obj:FindFirstAncestorWhichIsA("ImageButton")
-            end
-            if b and type(firesignal) == "function" then
-                for _, s in ipairs({"MouseButton1Down","MouseButton1Click","Activated","MouseButton1Up"}) do
-                    pcall(function() firesignal(b[s]) end)
-                end
-            end
-        end,
-    }
-    for _, it in ipairs(intentos) do
-        pcall(it)
-        task.wait(0.35)
-        if not buscarAplicar() then return true end
-    end
-    return false
-end
-
-local Library = loadstring(game:HttpGet("https://raw.githubusercontent.com/deividcomsono/Obsidian/main/Library.lua"))()
-
-local Window = Library:CreateWindow({
-    Title = "rick and farm",
-    Footer = "by rick hub",
-    ToggleKeybind = Enum.KeyCode.RightControl,
-    Center = true,
-    AutoShow = true,
-})
-
-local MainTab = Window:AddTab("Auto Farm", "zap")
-local OptionsGroup = MainTab:AddLeftGroupbox("Opciones")
-
-local ModosTexto = {}
-for _, m in ipairs(ModosNivel) do table.insert(ModosTexto, m.texto) end
-
-OptionsGroup:AddDropdown("ModoDropdown", {
-    Text = "Modo",
-    Values = ModosTexto,
-    Default = ModosNivel[indiceModo].texto,
-    Multi = false,
-    Callback = function(selected)
-        for i, m in ipairs(ModosNivel) do
-            if m.texto == selected then indiceModo = i; break end
-        end
-    end,
-})
-
-local iniciar, detener
-local AutoFarmToggle
-local togglingInternal = false
-
-AutoFarmToggle = OptionsGroup:AddToggle("AutoFarmToggle", {
-    Text = "Auto Farm",
-    Default = false,
-    Callback = function(value)
-        if togglingInternal then return end
-        if value then
-            if iniciar then iniciar() end
-        else
-            if detener then detener() end
-        end
-    end,
-})
-
-local function setToggleSilent(v)
-    togglingInternal = true
-    pcall(function() AutoFarmToggle:SetValue(v) end)
-    togglingInternal = false
-end
-
-local function preparacion(vigente)
-    local s = buscarSilla(RUTA_POSTULACION)
-    if s then
-        if sentar(s) then task.wait(0.4) end
-        levantar()
-    end
-    if not vigente() then return false end
-
-    tpSentarE(CFrame.new(RUTA_POSTULACION), false)
-
-    local t = os.clock()
-    while vigente() and (os.clock() - t) < ESPERA_POPUP_APLICAR do
-        local b = buscarAplicar()
-        if b then
-            if clickBoton(b) then return vigente() end
-        end
-        task.wait(0.2)
-    end
-    return vigente()
-end
-
-detener = function()
-    if not autoActivo then
-        setToggleSilent(false)
-        return
-    end
-    cicloId = cicloId + 1
-    autoActivo = false
-    esperandoEntrega = false
-    setToggleSilent(false)
-    logMsg("Farm detenido")
-end
-
-iniciar = function()
-    if autoActivo then return end
-    cicloId = cicloId + 1
-    local id = cicloId
-    autoActivo = true
-    esperandoEntrega = false
-    entregasTotales = 0
-    setToggleSilent(true)
-    logMsg("Farm iniciado (ciclo #"..id..")")
-
-    task.spawn(function()
-        local fallos = 0
-        local function vigente() return autoActivo and cicloId == id end
-
-        local function ciclo()
-            local total = ModosNivel[indiceModo].pedidos
-            for p = 1, total do
-                if not vigente() then return end
-                tpSentarE(Coordenadas["PrimerTP"], true)
-                if p < total then task.wait(ESPERA_ENTRE_RECOGIDAS) end
-            end
-            if not vigente() then return end
-
-            local ex = {}
-            local pre = detectarPuntosObjetivo(total, ex)
-            for p = 1, total do
-                if not vigente() then return end
-                local resp = pre[p] or puntoActual
-                local dest, det = resolverSiguiente(ex, resp, vigente)
-
-                if det then
-                    fallos = 0
-                else
-                    fallos = fallos + 1
-                    logMsg("Sin destino ("..fallos.."), uso #"..tostring(dest))
-                    if MAX_FALLOS_DETECCION > 0 and fallos >= MAX_FALLOS_DETECCION then
-                        detener(); return
-                    end
-                end
-
-                if Coordenadas[dest] then
-                    puntoActual = dest
-                    ex[dest] = true
-                    tpSentarE(Coordenadas[dest], true)
-                    if vigente() then
-                        esperandoEntrega = true
-                        local t0 = os.clock()
-                        while vigente() and (os.clock() - t0) < TIEMPO_ESPERA_ENTREGA do
-                            pulsarE(1, 0.05); task.wait(0.05)
-                        end
-                        esperandoEntrega = false
-                        entregasTotales = entregasTotales + 1
-                    end
-                end
-            end
-        end
-
-        local ok, err = pcall(function()
-            if not preparacion(vigente) then
-                logMsg("Preparación salió (vigente=false)")
-                return
-            end
-            logMsg("Entrando al bucle de farm...")
-            while vigente() do
-                local okC, errC = pcall(ciclo)
-                if not okC then
-                    logMsg("Error en ciclo: "..tostring(errC))
-                    esperandoEntrega = false
-                    task.wait(1)
-                end
-            end
-        end)
-        if not ok then logMsg("Farm error: "..tostring(err)) end
-
-        if cicloId == id then
-            autoActivo = false
-            esperandoEntrega = false
-            setToggleSilent(false)
-        end
-    end)
-end
-
-local function toqueAntiAfk()
-    pcall(function()
-        if VirtualUser then
-            VirtualUser:CaptureController()
-            VirtualUser:ClickButton2(Vector2.new(0, 0))
-        end
-    end)
-end
-
-pcall(function()
-    if _G.__RickAfk then pcall(function() _G.__RickAfk:Disconnect() end) end
-    _G.__RickAfk = player.Idled:Connect(toqueAntiAfk)
+StickBase.InputBegan:Connect(function(input)
+	if stickTouch then return end
+	if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+		stickTouch = input
+		setStick(input.Position)
+	end
 end)
 
-task.spawn(function()
-    while true do
-        task.wait(INTERVALO_ANTI_AFK)
-        if autoActivo then toqueAntiAfk() end
-    end
+UserInputService.InputChanged:Connect(function(input)
+	if not stickTouch then return end
+	if input == stickTouch
+		or (stickTouch.UserInputType == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseMovement) then
+		setStick(input.Position)
+	end
 end)
 
-logMsg("rick and farm listo.")
+UserInputService.InputEnded:Connect(function(input)
+	if not stickTouch then return end
+	if input == stickTouch
+		or (stickTouch.UserInputType == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseButton1) then
+		resetStick()
+	end
+end)
+
+-- ================= ESP =================
+local ItemColors = {
+	Common = Color3.fromRGB(255, 255, 255), Uncommon = Color3.fromRGB(99, 255, 52),
+	Rare = Color3.fromRGB(51, 170, 255), Epic = Color3.fromRGB(237, 44, 255),
+	Legendary = Color3.fromRGB(255, 150, 0), Omega = Color3.fromRGB(255, 20, 51),
+}
+
+local function getRarityColor(rarity)
+	local r = tostring(rarity or "Common")
+	return ItemColors[r]
+		or ItemColors[r:sub(1, 1):upper() .. r:sub(2):lower()]
+		or Color3.fromRGB(120, 120, 130)
+end
+
+local function getItemKey(tool)
+	local handle = tool:FindFirstChild("Handle")
+	local displayName = tool:GetAttribute("DisplayName") or tool.Name
+	local itemId = tool:GetAttribute("ItemId") or tool:GetAttribute("Id") or tool.Name
+	local rarity = tool:GetAttribute("RarityName") or "Common"
+	if handle then
+		local sm = handle:FindFirstChildOfClass("SpecialMesh")
+		if sm and sm.MeshId ~= "" then return sm.MeshId .. (sm.TextureId or "") .. "_RARITY_" .. rarity end
+		if handle:IsA("MeshPart") and handle.MeshId ~= "" then return handle.MeshId .. (handle.TextureID or "") .. "_RARITY_" .. rarity end
+	end
+	if itemId and itemId ~= "" and itemId ~= tool.Name then return "ITEMID_" .. itemId .. "_RARITY_" .. rarity end
+	return "NAME_" .. displayName .. "_" .. tool.Name .. "_RARITY_" .. rarity
+end
+
+local itemDatabase = {}
+task.defer(function()
+	local folder = ReplicatedStorage:FindFirstChild("Items")
+	if not folder then return end
+	for _, cat in ipairs({ "gun", "melee", "throwable", "consumable", "farming", "misc", "rod", "fish" }) do
+		local f = folder:FindFirstChild(cat)
+		if f then
+			for _, t in ipairs(f:GetChildren()) do
+				if t:IsA("Tool") then
+					local handle = t:FindFirstChild("Handle")
+					local key, displayName, itemId, rarity, imageId
+					displayName = t:GetAttribute("DisplayName") or t.Name
+					itemId = t:GetAttribute("ItemId") or t:GetAttribute("Id") or t.Name
+					rarity = t:GetAttribute("RarityName") or "Common"
+					imageId = t:GetAttribute("ImageId") or "rbxassetid://7072725737"
+					if handle then
+						local sm = handle:FindFirstChildOfClass("SpecialMesh")
+						if sm and sm.MeshId ~= "" then key = sm.MeshId .. (sm.TextureId or "") .. "_RARITY_" .. rarity
+						elseif handle:IsA("MeshPart") and handle.MeshId ~= "" then key = handle.MeshId .. (handle.TextureID or "") .. "_RARITY_" .. rarity end
+					end
+					if not key and itemId ~= "" and itemId ~= t.Name then key = "ITEMID_" .. itemId .. "_RARITY_" .. rarity end
+					if not key then key = "NAME_" .. displayName .. "_" .. t.Name .. "_RARITY_" .. rarity end
+					itemDatabase[key] = { Name = displayName, Rarity = rarity, ImageId = imageId }
+				end
+			end
+		end
+	end
+end)
+
+local function getWeaponInfo(tool)
+	if not tool or not tool:IsA("Tool") then return nil end
+	return itemDatabase[getItemKey(tool)]
+end
+
+local function getPlayerWeaponTools(player)
+	local character = player.Character
+	local backpack = player:FindFirstChildOfClass("Backpack")
+	local tools, seen = {}, {}
+	local function addTools(container)
+		if not container then return end
+		for _, tool in ipairs(container:GetChildren()) do
+			if tool:IsA("Tool") and tool.Name ~= "Fists" and not seen[tool] then
+				seen[tool] = true tools[#tools + 1] = tool
+			end
+		end
+	end
+	addTools(character) addTools(backpack)
+	return tools
+end
+
+local playerMarkers = {}
+
+local function markerAnchor(character)
+	if not character then return nil end
+	return character:FindFirstChild("Head")
+		or character:FindFirstChild("UpperTorso")
+		or character:FindFirstChild("Torso")
+		or character:FindFirstChild("HumanoidRootPart")
+		or character.PrimaryPart
+		or character:FindFirstChildWhichIsA("BasePart", true)
+end
+
+local function unmountMarker(player)
+	local m = playerMarkers[player]
+	if not m then return end
+	if m.Board then m.Board:Destroy() end
+	if m.Highlight then m.Highlight:Destroy() end
+	playerMarkers[player] = nil
+end
+
+local function clearWeaponIcons(container)
+	for _, child in ipairs(container:GetChildren()) do
+		if not child:IsA("UIListLayout") then child:Destroy() end
+	end
+end
+
+local function refreshWeaponIcons(marker, player)
+	if not marker.WeaponIcons then return end
+	if not ESPInventory then
+		marker.WeaponIcons.Visible = false
+		marker.WeaponSignature = ""
+		return
+	end
+	local tools = getPlayerWeaponTools(player)
+	local displayTools = {}
+	for _, tool in ipairs(tools) do
+		local info = getWeaponInfo(tool)
+		local rarity = (info and info.Rarity) or tool:GetAttribute("RarityName") or tool:GetAttribute("Rarity") or "Common"
+		local rn = tostring(rarity):lower()
+		if rn ~= "common" and rn ~= "white" then
+			local weaponName = (info and info.Name) or tool:GetAttribute("DisplayName") or tool.Name
+			displayTools[#displayTools + 1] = { Tool = tool, Info = info, Rarity = rarity, Name = tostring(weaponName) }
+		end
+	end
+	if #displayTools == 0 then
+		marker.WeaponSignature = ""
+		marker.WeaponIcons.Visible = false
+		clearWeaponIcons(marker.WeaponIcons)
+		return
+	end
+	local sigParts = {}
+	for _, w in ipairs(displayTools) do
+		local imgId = (w.Info and w.Info.ImageId) or w.Tool:GetAttribute("ImageId") or "rbxassetid://7072725737"
+		sigParts[#sigParts + 1] = w.Tool:GetFullName() .. "|" .. tostring(imgId) .. "|" .. tostring(w.Rarity) .. "|" .. w.Name
+	end
+	local signature = table.concat(sigParts, ";")
+	if signature == marker.WeaponSignature then marker.WeaponIcons.Visible = true return end
+	marker.WeaponSignature = signature
+	clearWeaponIcons(marker.WeaponIcons)
+	local count = 0
+	for _, w in ipairs(displayTools) do
+		if count >= MAX_WEAPON_ICONS then break end
+		local imgId = (w.Info and w.Info.ImageId) or w.Tool:GetAttribute("ImageId") or "rbxassetid://7072725737"
+		if imgId and tostring(imgId) ~= "" then
+			count += 1
+			local rarityColor = getRarityColor(w.Rarity)
+
+			-- espacio de cada arma: cuadro de color arriba + nombre abajo
+			local slot = Instance.new("Frame")
+			slot.Name = "WeaponSlot"
+			slot.LayoutOrder = count
+			slot.BackgroundTransparency = 1
+			slot.Size = UDim2.fromOffset(WEAPON_SLOT_W, WEAPON_ROW_H)
+			slot.Parent = marker.WeaponIcons
+
+			-- cuadro con el color de la rareza
+			local box = Instance.new("Frame")
+			box.Name = "WeaponIcon"
+			box.AnchorPoint = Vector2.new(0.5, 0)
+			box.Position = UDim2.new(0.5, 0, 0, 0)
+			box.Size = UDim2.fromOffset(WEAPON_ICON_SIZE, WEAPON_ICON_SIZE)
+			box.BackgroundColor3 = rarityColor
+			box.BackgroundTransparency = 0
+			box.BorderSizePixel = 0
+			box.Parent = slot
+			Instance.new("UICorner", box).CornerRadius = UDim.new(0, 5)
+
+			local grad = Instance.new("UIGradient")
+			grad.Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(150, 150, 150))
+			grad.Rotation = 90
+			grad.Parent = box
+
+			local stroke = Instance.new("UIStroke")
+			stroke.Color = rarityColor:Lerp(Color3.new(0, 0, 0), 0.6)
+			stroke.Thickness = 1.5
+			stroke.Parent = box
+
+			-- arma encima del cuadro (el color queda detras, no la tapa)
+			local img = Instance.new("ImageLabel")
+			img.Name = "Icon"
+			img.AnchorPoint = Vector2.new(0.5, 0.5)
+			img.Position = UDim2.fromScale(0.5, 0.5)
+			img.Size = UDim2.fromScale(0.86, 0.86)
+			img.BackgroundTransparency = 1
+			img.BorderSizePixel = 0
+			img.ScaleType = Enum.ScaleType.Fit
+			img.Image = tostring(imgId)
+			img.ZIndex = 2
+			img.Parent = box
+
+			-- nombre del arma debajo
+			local nameLabel = Instance.new("TextLabel")
+			nameLabel.Name = "WeaponName"
+			nameLabel.Position = UDim2.fromOffset(0, WEAPON_ICON_SIZE + 2)
+			nameLabel.Size = UDim2.new(1, 0, 0, WEAPON_NAME_H)
+			nameLabel.BackgroundTransparency = 1
+			nameLabel.Text = w.Name
+			nameLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+			nameLabel.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+			nameLabel.TextStrokeTransparency = 0.1
+			nameLabel.Font = Enum.Font.GothamBold
+			nameLabel.TextSize = 9
+			nameLabel.TextWrapped = true
+			nameLabel.TextYAlignment = Enum.TextYAlignment.Top
+			nameLabel.Parent = slot
+		end
+	end
+	marker.WeaponIcons.Visible = count > 0
+end
+
+local function mountMarker(player)
+	if player == LocalPlayer or playerMarkers[player] then return end
+	local character = player.Character
+	local anchor = markerAnchor(character)
+	if not character or not anchor then return end
+
+	local board = Instance.new("BillboardGui")
+	board.Name = "RickMarker"
+	board.Adornee = anchor
+	board.Size = UDim2.fromOffset(340, 38 + WEAPON_ROW_H + 6)
+	board.StudsOffsetWorldSpace = Vector3.new(0, 1.35, 0)
+	board.AlwaysOnTop = true
+	board.LightInfluence = 0
+	board.MaxDistance = ESPDistance
+	board.Enabled = false
+	board.Parent = PlayerGui
+
+	local panel = Instance.new("Frame")
+	panel.Size = UDim2.new(1, 0, 1, 0)
+	panel.BackgroundTransparency = 1
+	panel.Parent = board
+
+	local nameText = Instance.new("TextLabel")
+	nameText.Position = UDim2.fromOffset(6, 6)
+	nameText.Size = UDim2.new(1, -12, 0, 15)
+	nameText.BackgroundTransparency = 1
+	nameText.TextColor3 = Color3.fromRGB(255, 255, 255)
+	nameText.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+	nameText.TextStrokeTransparency = 0.15
+	nameText.Font = Enum.Font.GothamBold
+	nameText.TextSize = 12
+	nameText.Parent = panel
+
+	local healthText = Instance.new("TextLabel")
+	healthText.Position = UDim2.fromOffset(6, 22)
+	healthText.Size = UDim2.new(1, -12, 0, 13)
+	healthText.BackgroundTransparency = 1
+	healthText.TextColor3 = Color3.fromRGB(255, 255, 255)
+	healthText.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+	healthText.TextStrokeTransparency = 0.15
+	healthText.Font = Enum.Font.GothamBold
+	healthText.TextSize = 11
+	healthText.Parent = panel
+	healthText.Visible = false
+
+	local weaponIcons = Instance.new("Frame")
+	weaponIcons.Name = "WeaponIcons"
+	weaponIcons.BackgroundTransparency = 1
+	weaponIcons.AnchorPoint = Vector2.new(0.5, 0)
+	weaponIcons.Position = UDim2.new(0.5, 0, 0, 38)
+	weaponIcons.Size = UDim2.new(1, -12, 0, WEAPON_ROW_H + 2)
+	weaponIcons.ClipsDescendants = false
+	weaponIcons.Visible = false
+	weaponIcons.Parent = panel
+	local layout = Instance.new("UIListLayout")
+	layout.FillDirection = Enum.FillDirection.Horizontal
+	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	layout.VerticalAlignment = Enum.VerticalAlignment.Top
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Padding = UDim.new(0, WEAPON_ICON_PAD)
+	layout.Parent = weaponIcons
+
+	local outline = Instance.new("Highlight")
+	outline.Adornee = character
+	outline.FillColor = Color3.fromRGB(70, 150, 255)
+	outline.OutlineColor = Color3.fromRGB(255, 255, 255)
+	outline.FillTransparency = 0.6
+	outline.OutlineTransparency = 0
+	outline.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+	outline.Enabled = false
+	outline.Parent = character
+
+	playerMarkers[player] = {
+		Board = board, Character = character,
+		NameText = nameText, HealthText = healthText,
+		WeaponIcons = weaponIcons, WeaponSignature = "",
+		Highlight = outline, LastHealth = nil, DamageFlashUntil = 0,
+	}
+end
+
+local function hideMarker(m)
+	if m.Board then m.Board.Enabled = false end
+	if m.HealthText then m.HealthText.Visible = false end
+	if m.WeaponIcons then m.WeaponIcons.Visible = false end
+	if m.Highlight then m.Highlight.Enabled = false end
+end
+
+local function healthColor(ratio)
+	if ratio > 0.6 then return Color3.fromRGB(60, 255, 120) end
+	if ratio > 0.3 then return Color3.fromRGB(255, 210, 50) end
+	return Color3.fromRGB(255, 70, 70)
+end
+
+RunService.RenderStepped:Connect(function()
+	local showPanel = ESPName or ESPHealthBar or ESPInventory
+	local showAnything = showPanel or ESPHighlight
+	if not showAnything then
+		for _, m in pairs(playerMarkers) do hideMarker(m) end
+		return
+	end
+	for _, player in ipairs(Players:GetPlayers()) do
+		if player ~= LocalPlayer then
+			pcall(function()
+				local character = player.Character
+				local marker = playerMarkers[player]
+				local invalid = marker and (marker.Character ~= character or not marker.Board or not marker.Board.Parent)
+				if invalid then unmountMarker(player) marker = nil end
+				if character and not marker then mountMarker(player) end
+			end)
+		end
+	end
+	for player, marker in pairs(playerMarkers) do
+		pcall(function()
+			local character = player.Character
+			local anchor = markerAnchor(character)
+			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+			if player.Parent ~= Players or not character or not anchor or (humanoid and humanoid.Health <= 0) then
+				hideMarker(marker) return
+			end
+			local ratio = humanoid and math.clamp(humanoid.Health / math.max(humanoid.MaxHealth, 1), 0, 1) or 1
+			local baseColor = healthColor(ratio)
+			local now = tick()
+			local damageFlash = false
+			if humanoid then
+				if marker.LastHealth and humanoid.Health < marker.LastHealth then
+					marker.DamageFlashUntil = now + 0.5
+				end
+				marker.LastHealth = humanoid.Health
+				damageFlash = now < (marker.DamageFlashUntil or 0)
+			end
+			marker.Board.Adornee = anchor
+			marker.Board.Enabled = showPanel
+			marker.NameText.Visible = ESPName
+			marker.NameText.Text = player.Name
+			marker.NameText.TextColor3 = Color3.fromRGB(255, 255, 255)
+			if ESPHealthBar and humanoid then
+				marker.HealthText.Visible = true
+				marker.HealthText.Text = "HP " .. math.floor(ratio * 100) .. "%"
+				marker.HealthText.TextColor3 = baseColor
+			else
+				marker.HealthText.Visible = false
+			end
+			pcall(function() refreshWeaponIcons(marker, player) end)
+			marker.Highlight.Enabled = ESPHighlight or damageFlash
+			marker.Highlight.FillColor = damageFlash and Color3.fromRGB(255, 35, 35) or Color3.fromRGB(70, 150, 255)
+			marker.Highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
+		end)
+	end
+end)
+
+for _, player in ipairs(Players:GetPlayers()) do
+	if player ~= LocalPlayer then
+		player.CharacterAdded:Connect(function() task.wait(0.5) mountMarker(player) end)
+	end
+end
+Players.PlayerAdded:Connect(function(player)
+	if player ~= LocalPlayer then
+		player.CharacterAdded:Connect(function() task.wait(0.5) mountMarker(player) end)
+	end
+end)
+Players.PlayerRemoving:Connect(function(player) unmountMarker(player) end)
+
+-- ================= AIMBOT =================
+local function getAimPosition(character)
+	if not character then return nil end
+	if AimTarget == "Head" then
+		local head = character:FindFirstChild("Head")
+		return head and head.Position or nil
+	elseif AimTarget == "Neck" then
+		local neck = character:FindFirstChild("Neck") or character:FindFirstChild("UpperTorso")
+		return neck and neck.Position or nil
+	else
+		local torso = character:FindFirstChild("UpperTorso") or character:FindFirstChild("Torso") or character:FindFirstChild("HumanoidRootPart")
+		return torso and torso.Position or nil
+	end
+end
+
+local function isAlive(player)
+	local character = player.Character
+	if not character then return false end
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	return humanoid and humanoid.Health > 0
+end
+
+local function hasLineOfSight(from, to, targetChar)
+	local rayParams = RaycastParams.new()
+	rayParams.FilterDescendantsInstances = { LocalPlayer.Character }
+	rayParams.FilterType = Enum.RaycastFilterType.Exclude
+	local result = workspace:Raycast(from, to - from, rayParams)
+	if not result then return true end
+	if targetChar and result.Instance:IsDescendantOf(targetChar) then return true end
+	return false
+end
+
+local function findClosestTarget()
+	local closest, closestScreenDist = nil, math.huge
+	local cameraPos = Camera.CFrame.Position
+	local center = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
+	for _, player in ipairs(Players:GetPlayers()) do
+		if player ~= LocalPlayer and not IgnoredPlayers[player] and isAlive(player) then
+			local aimPos = getAimPosition(player.Character)
+			if aimPos then
+				local screenPos, onScreen = Camera:WorldToViewportPoint(aimPos)
+				if onScreen and screenPos.Z > 0 then
+					local fovDist = (Vector2.new(screenPos.X, screenPos.Y) - center).Magnitude
+					if fovDist <= FOV / 2 and fovDist < closestScreenDist then
+						if not WallCheck or hasLineOfSight(cameraPos, aimPos, player.Character) then
+							closest = player
+							closestScreenDist = fovDist
+						end
+					end
+				end
+			end
+		end
+	end
+	return closest
+end
+
+RunService:BindToRenderStep("RickAimbot", Enum.RenderPriority.Camera.Value + 1, function(dt)
+	if not AimEnabled then return end
+	local target = findClosestTarget()
+	if not target or not target.Character then return end
+	local aimPos = getAimPosition(target.Character)
+	if not aimPos then return end
+	
+	local currentPos = Camera.CFrame.Position
+	local desired = CFrame.lookAt(currentPos, aimPos)
+	
+	local speed = 25 / math.max(Smoothness, 1)
+	local alpha = 1 - math.exp(-speed * dt)
+	Camera.CFrame = Camera.CFrame:Lerp(desired, math.clamp(alpha, 0, 1))
+end)
+
+-- ================= VOLAR =================
+local FlyConnection, FlyVelocity, FlyGyro = nil, nil, nil
+local FlyOldAutoRotate = true
+
+local function stopFly()
+	FlyEnabled = false
+	if FlyConnection then FlyConnection:Disconnect() FlyConnection = nil end
+	if FlyVelocity then FlyVelocity:Destroy() FlyVelocity = nil end
+	if FlyGyro then FlyGyro:Destroy() FlyGyro = nil end
+	local character = LocalPlayer.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		humanoid.AutoRotate = FlyOldAutoRotate
+		humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
+	end
+end
+
+local function startFly()
+	local character = LocalPlayer.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not humanoid or not root or humanoid.Health <= 0 then return false end
+	stopFly() FlyEnabled = true
+	FlyOldAutoRotate = humanoid.AutoRotate
+	humanoid.AutoRotate = false
+	humanoid:ChangeState(Enum.HumanoidStateType.Physics)
+	FlyVelocity = Instance.new("BodyVelocity")
+	FlyVelocity.MaxForce = Vector3.new(1e7, 1e7, 1e7)
+	FlyVelocity.P = 35000
+	FlyVelocity.Velocity = Vector3.zero
+	FlyVelocity.Parent = root
+	FlyGyro = Instance.new("BodyGyro")
+	FlyGyro.MaxTorque = Vector3.new(1e7, 1e7, 1e7)
+	FlyGyro.P = 35000
+	FlyGyro.D = 900
+	FlyGyro.CFrame = Camera.CFrame
+	FlyGyro.Parent = root
+	local currentVelocity = Vector3.zero
+	FlyConnection = RunService.Heartbeat:Connect(function(dt)
+		if not FlyEnabled or not FlyVelocity or not FlyGyro or not root.Parent or humanoid.Health <= 0 then
+			stopFly() return
+		end
+		local move = humanoid.MoveDirection
+		local vertical = 0
+		if UserInputService:IsKeyDown(Enum.KeyCode.Space) then vertical += 1 end
+		if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or UserInputService:IsKeyDown(Enum.KeyCode.C) then vertical -= 1 end
+		local desired = move * FlySpeed + Vector3.new(0, vertical * FlySpeed, 0)
+		local blend = 1 - math.exp(-8 * math.max(dt, 0))
+		currentVelocity = currentVelocity:Lerp(desired, blend)
+		FlyVelocity.Velocity = currentVelocity
+		FlyGyro.CFrame = Camera.CFrame
+	end)
+	return true
+end
+
+LocalPlayer.CharacterAdded:Connect(function()
+	if FlyEnabled then task.wait(0.5) if not startFly() then stopFly() end end
+end)
+
+-- ================= MOD VEHICULO =================
+local VehConn, VehBV, VehBG = nil, nil, nil
+local VehSeat, VehModel, VehRoot = nil, nil, nil
+local VehOffset, VehSize = CFrame.new(), Vector3.new(6, 4, 12)
+local VehVelocity = Vector3.zero
+local VehFilterTick = 0
+local VehLastError = nil
+
+local VehRayParams = RaycastParams.new()
+VehRayParams.FilterType = Enum.RaycastFilterType.Exclude
+VehRayParams.RespectCanCollide = true
+
+local function refreshVehicleFilter()
+	local list = { VehModel or VehSeat }
+	for _, p in ipairs(Players:GetPlayers()) do
+		if p.Character then list[#list + 1] = p.Character end
+	end
+	VehRayParams.FilterDescendantsInstances = list
+end
+
+local function getVehicleSeat()
+	local character = LocalPlayer.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local seat = humanoid and humanoid.SeatPart
+	if seat and seat:IsA("BasePart") then return seat end
+	return nil
+end
+
+local function unbindVehicle()
+	if VehBV then VehBV:Destroy() VehBV = nil end
+	if VehBG then VehBG:Destroy() VehBG = nil end
+	VehSeat, VehModel, VehRoot = nil, nil, nil
+	VehVelocity = Vector3.zero
+end
+
+local function bindVehicle(seat)
+	unbindVehicle()
+	-- el auto = el Model mas grande que contiene el asiento (sin pasarse de tamano)
+	local model = seat:FindFirstAncestorOfClass("Model")
+	while model and model.Parent and model.Parent:IsA("Model") do
+		local ok, ext = pcall(function() return model.Parent:GetExtentsSize() end)
+		if ok and ext.Magnitude <= 90 then model = model.Parent else break end
+	end
+	VehSeat, VehModel = seat, model
+	VehRoot = seat.AssemblyRootPart or seat
+
+	local cf, size
+	if model then
+		cf, size = model:GetBoundingBox()
+	else
+		cf, size = seat.CFrame, seat.Size
+	end
+	VehOffset = seat.CFrame:ToObjectSpace(cf)
+	VehSize = size
+	VehVelocity = Vector3.zero
+
+	VehBV = Instance.new("BodyVelocity")
+	VehBV.MaxForce = Vector3.zero
+	VehBV.P = 35000
+	VehBV.Velocity = Vector3.zero
+	VehBV.Parent = VehRoot
+
+	VehBG = Instance.new("BodyGyro")
+	VehBG.MaxTorque = Vector3.zero
+	VehBG.P = 12000
+	VehBG.D = 1000
+	VehBG.CFrame = VehRoot.CFrame
+	VehBG.Parent = VehRoot
+
+	VehFilterTick = os.clock()
+	refreshVehicleFilter()
+end
+
+local function vehicleStep(dt)
+	local seat = getVehicleSeat()
+	if not seat then
+		if VehSeat then unbindVehicle() end
+		return
+	end
+	if seat ~= VehSeat or not VehBV or not VehBV.Parent or not VehBG or not VehBG.Parent then
+		bindVehicle(seat)
+	end
+	local now = os.clock()
+	if now - VehFilterTick > 1 then
+		VehFilterTick = now
+		refreshVehicleFilter()
+	end
+
+	local center = (seat.CFrame * VehOffset).Position
+	local halfH = VehSize.Y / 2
+	local radius = math.max(VehSize.X, VehSize.Z) / 2
+	local halfW = math.min(VehSize.X, VehSize.Z) / 2
+
+	-- joystick -> direccion en el mundo (arriba = hacia donde mira la camara)
+	local stick = StickVector
+	local mag = math.min(stick.Magnitude, 1)
+	local moveDir = Vector3.zero
+	if mag > 0.12 then
+		local cam = Camera.CFrame
+		local fwd = Vector3.new(cam.LookVector.X, 0, cam.LookVector.Z)
+		if fwd.Magnitude < 0.05 then fwd = Vector3.new(cam.UpVector.X, 0, cam.UpVector.Z) end
+		if fwd.Magnitude < 0.01 then fwd = Vector3.new(0, 0, -1) end
+		fwd = fwd.Unit
+		local right = fwd:Cross(Vector3.yAxis)
+		local d = fwd * (-stick.Y) + right * stick.X
+		if d.Magnitude > 0.001 then moveDir = d.Unit end
+	else
+		mag = 0
+	end
+	local active = mag > 0 and moveDir.Magnitude > 0
+
+	-- obstaculo adelante (rayos a la altura de la parte baja del auto)
+	local blocked = false
+	if active then
+		local reach = radius + 3 + VehicleSpeed * 0.1
+		local side = moveDir:Cross(Vector3.yAxis) * halfW
+		local baseY = center.Y - halfH + 1
+		for _, off in ipairs({ -1, 0, 1 }) do
+			local origin = Vector3.new(center.X, baseY, center.Z) + side * off
+			if workspace:Raycast(origin, moveDir * reach, VehRayParams) then
+				blocked = true
+				break
+			end
+		end
+	end
+
+	-- piso (o lo que haya debajo): centro y punta del auto
+	local groundY = nil
+	local nose = center + moveDir * (radius * 0.7)
+	for _, p in ipairs({ center, nose }) do
+		local r = workspace:Raycast(p, Vector3.new(0, -(halfH + 500), 0), VehRayParams)
+		if r and (not groundY or r.Position.Y > groundY) then groundY = r.Position.Y end
+	end
+	local gap = groundY and ((center.Y - halfH) - groundY) or 0
+	local airborne = groundY ~= nil and gap > 0.8
+
+	-- vertical: sube si hay obstaculo, baja despacio si ya no hay
+	local vy, yForce = 0, 0
+	if blocked then
+		vy = math.min(28 + VehicleSpeed * 0.15, 70)
+		yForce = 1e7
+	elseif airborne then
+		vy = -math.min(10, gap * 2)
+		yForce = 1e7
+	end
+
+	-- horizontal
+	if active then
+		local hScale = blocked and 0.15 or 1
+		local targetH = moveDir * (VehicleSpeed * mag * hScale)
+		VehVelocity = VehVelocity:Lerp(targetH, 1 - math.exp(-6 * dt))
+	else
+		local lv = VehRoot.AssemblyLinearVelocity
+		VehVelocity = Vector3.new(lv.X, 0, lv.Z)
+	end
+
+	VehBV.MaxForce = Vector3.new(active and 1e7 or 0, yForce, active and 1e7 or 0)
+	VehBV.Velocity = Vector3.new(VehVelocity.X, vy, VehVelocity.Z)
+
+	-- orientacion: el auto mira hacia donde mueves el joystick y se mantiene derecho
+	local flat = moveDir
+	if flat.Magnitude < 0.01 then
+		local lv = seat.CFrame.LookVector
+		flat = Vector3.new(lv.X, 0, lv.Z)
+		if flat.Magnitude < 0.01 then flat = Vector3.new(0, 0, -1) else flat = flat.Unit end
+	end
+	local desiredSeat = CFrame.lookAt(Vector3.zero, flat)
+	local rel = VehRoot.CFrame:ToObjectSpace(seat.CFrame).Rotation
+	VehBG.CFrame = desiredSeat * rel:Inverse()
+	local useGyro = active or blocked or airborne
+	VehBG.MaxTorque = useGyro and Vector3.new(1e7, 1e7, 1e7) or Vector3.zero
+end
+
+local function setVehicleMod(on)
+	VehicleModEnabled = on
+	StickGui.Enabled = on
+	resetStick()
+	if VehConn then VehConn:Disconnect() VehConn = nil end
+	if on then
+		VehConn = RunService.Heartbeat:Connect(function(dt)
+			local ok, err = pcall(vehicleStep, dt)
+			if not ok and err ~= VehLastError then
+				VehLastError = err
+				warn("[RICK AND ARAB SPIN] Vehiculo: " .. tostring(err))
+			end
+		end)
+	else
+		unbindVehicle()
+	end
+end
+
+-- ================= MENU =================
+local Window = WindUI:CreateWindow({
+	Title = "rick and arab spin",
+	Icon = "flame",
+	Author = "by rick & arab",
+	Folder = "RickAndArabSpin",
+	Size = UDim2.fromOffset(540, 420),
+	Transparent = true,
+	Theme = "Dark",
+	SideBarWidth = 140,
+	HasOutline = true,
+})
+
+local AimTab = Window:Tab({ Title = "Aimbot", Icon = "crosshair" })
+AimTab:Toggle({
+	Title = "Aimbot",
+	Description = "Apunta solo al ver un enemigo en el FOV",
+	Default = false,
+	Callback = function(v) AimEnabled = v end,
+})
+AimTab:Toggle({
+	Title = "Mostrar circulo FOV",
+	Description = "Dibuja el FOV de apuntado en pantalla",
+	Default = false,
+	Callback = function(v) FOVEnabled = v updateFOVCircle() end,
+})
+AimTab:Toggle({
+	Title = "Chequeo de paredes",
+	Description = "Solo apunta si el enemigo es visible",
+	Default = true,
+	Callback = function(v) WallCheck = v end,
+})
+AimTab:Dropdown({
+	Title = "Parte del cuerpo",
+	Values = { "Cabeza", "Cuello", "Cuerpo" },
+	Value = "Cabeza",
+	Callback = function(v)
+		if v == "Cabeza" then AimTarget = "Head"
+		elseif v == "Cuerpo" then AimTarget = "Body"
+		elseif v == "Cuello" then AimTarget = "Neck" end
+	end,
+})
+AimTab:Slider({
+	Title = "Tamaño del FOV",
+	Value = { Min = 20, Max = 500, Default = FOV },
+	Step = 10,
+	Callback = function(v) FOV = v updateFOVCircle() end,
+})
+AimTab:Slider({
+	Title = "Suavidad",
+	Description = "1 = Instantáneo, 8 = Muy Suave",
+	Value = { Min = 1, Max = 8, Default = Smoothness },
+	Step = 1,
+	Callback = function(v) Smoothness = v end,
+})
+
+local MoveTab = Window:Tab({ Title = "Movement", Icon = "move" })
+MoveTab:Toggle({
+	Title = "Volar",
+	Description = "WASD para moverte, Espacio subir, Ctrl bajar",
+	Default = false,
+	Callback = function(v)
+		if v then
+			if not startFly() then stopFly() end
+		else
+			stopFly()
+		end
+	end,
+})
+MoveTab:Slider({
+	Title = "Velocidad de vuelo",
+	Value = { Min = 20, Max = 150, Default = 65 },
+	Step = 5,
+	Callback = function(v) FlySpeed = v end,
+})
+
+local VehicleTab = Window:Tab({ Title = "Vehículo", Icon = "car" })
+VehicleTab:Toggle({
+	Title = "Mod vehículo",
+	Description = "Muestra un joystick para mover el auto. Sube sobre obstáculos y baja despacio al piso",
+	Default = false,
+	Callback = function(v) setVehicleMod(v) end,
+})
+VehicleTab:Slider({
+	Title = "Velocidad del vehículo",
+	Description = "A qué velocidad se mueve el auto con el joystick",
+	Value = { Min = 20, Max = 300, Default = VehicleSpeed },
+	Step = 5,
+	Callback = function(v) VehicleSpeed = v end,
+})
+
+local EspTab = Window:Tab({ Title = "ESP", Icon = "eye" })
+EspTab:Toggle({
+	Title = "Nombre",
+	Description = "Muestra el nombre del jugador",
+	Default = false,
+	Callback = function(v) ESPName = v end,
+})
+EspTab:Toggle({
+	Title = "Barra de vida",
+	Description = "Muestra el HP en porcentaje",
+	Default = false,
+	Callback = function(v) ESPHealthBar = v end,
+})
+EspTab:Toggle({
+	Title = "Contorno",
+	Description = "Resalta a los jugadores a traves de paredes",
+	Default = false,
+	Callback = function(v) ESPHighlight = v end,
+})
+EspTab:Toggle({
+	Title = "Iconos de armas",
+	Description = "Muestra hasta 5 armas raras con su nombre y cuadro de color de rareza",
+	Default = false,
+	Callback = function(v) ESPInventory = v end,
+})
+
+WindUI:Notify({
+	Title = "RICK AND ARAB SPIN",
+	Content = "Menu cargado correctamente",
+	Duration = 5,
+})
+print("[RICK AND ARAB SPIN] Cargado")
