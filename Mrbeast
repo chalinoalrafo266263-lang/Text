@@ -2,226 +2,7 @@ if not game:IsLoaded() then
  repeat task.wait() until game:IsLoaded()
 end
 
--- ══════════════════════════════════════════════
--- BUILDING UI (loading screen estilo CHINOHUBv3)
--- ══════════════════════════════════════════════
-local _buildingDone = false
-local _buildingGui = nil
-pcall(function()
- local CoreGui = game:GetService("CoreGui")
- local TweenService = game:GetService("TweenService")
- local Players = game:GetService("Players")
-
- local sg = Instance.new("ScreenGui")
- sg.Name = "ui_ld_" .. tostring(math.random(100000, 999999))
- sg.ResetOnSpawn = false
- sg.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
- sg.DisplayOrder = 999
- pcall(function() sg.Parent = CoreGui end)
- if not sg.Parent then
-  pcall(function() sg.Parent = Players.LocalPlayer:WaitForChild("PlayerGui", 3) end)
- end
- _buildingGui = sg
-
- -- Background overlay (semi-transparent)
- local overlay = Instance.new("Frame")
- overlay.Name = "overlay"
- overlay.Size = UDim2.new(1, 0, 1, 0)
- overlay.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
- overlay.BackgroundTransparency = 0.4
- overlay.BorderSizePixel = 0
- overlay.Parent = sg
-
- -- Main card (dark rounded rect with purple border)
- local card = Instance.new("Frame")
- card.Name = "card"
- card.AnchorPoint = Vector2.new(0.5, 0.5)
- card.Position = UDim2.new(0.5, 0, 0.5, 0)
- card.Size = UDim2.new(0, 420, 0, 200)
- card.BackgroundColor3 = Color3.fromRGB(18, 18, 24)
- card.BorderSizePixel = 0
- card.Parent = overlay
- local cardCorner = Instance.new("UICorner")
- cardCorner.CornerRadius = UDim.new(0, 14)
- cardCorner.Parent = card
- local cardStroke = Instance.new("UIStroke")
- cardStroke.Color = Color3.fromRGB(120, 60, 200)
- cardStroke.Thickness = 2
- cardStroke.Parent = card
-
- -- Hub title (top-left)
- local titleLabel = Instance.new("TextLabel")
- titleLabel.Name = "title"
- titleLabel.Position = UDim2.new(0, 18, 0, 12)
- titleLabel.Size = UDim2.new(0, 200, 0, 22)
- titleLabel.BackgroundTransparency = 1
- titleLabel.Text = "Block Spin Hub"
- titleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
- titleLabel.TextSize = 16
- titleLabel.Font = Enum.Font.GothamBold
- titleLabel.TextXAlignment = Enum.TextXAlignment.Left
- titleLabel.Parent = card
-
- -- Version (top-right)
- local verLabel = Instance.new("TextLabel")
- verLabel.Name = "ver"
- verLabel.Position = UDim2.new(1, -18, 0, 12)
- verLabel.Size = UDim2.new(0, 160, 0, 22)
- verLabel.BackgroundTransparency = 1
- verLabel.Text = "v4.0 Anti-Ban"
- verLabel.TextColor3 = Color3.fromRGB(160, 140, 200)
- verLabel.TextSize = 13
- verLabel.Font = Enum.Font.Gotham
- verLabel.TextXAlignment = Enum.TextXAlignment.Right
- verLabel.Parent = card
-
- -- Circular logo frame with purple ring
- local logoRing = Instance.new("Frame")
- logoRing.Name = "ring"
- logoRing.AnchorPoint = Vector2.new(0.5, 0.5)
- logoRing.Position = UDim2.new(0, 80, 0.5, 5)
- logoRing.Size = UDim2.new(0, 80, 0, 80)
- logoRing.BackgroundColor3 = Color3.fromRGB(80, 30, 160)
- logoRing.BorderSizePixel = 0
- logoRing.Parent = card
- Instance.new("UICorner", logoRing).CornerRadius = UDim.new(1, 0)
- local logoInner = Instance.new("Frame")
- logoInner.AnchorPoint = Vector2.new(0.5, 0.5)
- logoInner.Position = UDim2.new(0.5, 0, 0.5, 0)
- logoInner.Size = UDim2.new(0, 68, 0, 68)
- logoInner.BackgroundColor3 = Color3.fromRGB(30, 15, 60)
- logoInner.BorderSizePixel = 0
- logoInner.Parent = logoRing
- Instance.new("UICorner", logoInner).CornerRadius = UDim.new(1, 0)
- local logoIcon = Instance.new("TextLabel")
- logoIcon.AnchorPoint = Vector2.new(0.5, 0.5)
- logoIcon.Position = UDim2.new(0.5, 0, 0.5, 0)
- logoIcon.Size = UDim2.new(1, 0, 1, 0)
- logoIcon.BackgroundTransparency = 1
- logoIcon.Text = "BS"
- logoIcon.TextColor3 = Color3.fromRGB(180, 120, 255)
- logoIcon.TextSize = 28
- logoIcon.Font = Enum.Font.GothamBold
- logoIcon.Parent = logoInner
-
- -- "LOADING.." text
- local loadText = Instance.new("TextLabel")
- loadText.Name = "load"
- loadText.Position = UDim2.new(0, 140, 0, 50)
- loadText.Size = UDim2.new(0, 260, 0, 36)
- loadText.BackgroundTransparency = 1
- loadText.Text = "LOADING.."
- loadText.TextColor3 = Color3.fromRGB(255, 255, 255)
- loadText.TextSize = 26
- loadText.Font = Enum.Font.GothamBold
- loadText.TextXAlignment = Enum.TextXAlignment.Left
- loadText.Parent = card
-
- -- Status text (changes during loading)
- local statusText = Instance.new("TextLabel")
- statusText.Name = "status"
- statusText.Position = UDim2.new(0, 140, 0, 82)
- statusText.Size = UDim2.new(0, 260, 0, 20)
- statusText.BackgroundTransparency = 1
- statusText.Text = "Preparing your controls"
- statusText.TextColor3 = Color3.fromRGB(160, 160, 180)
- statusText.TextSize = 13
- statusText.Font = Enum.Font.Gotham
- statusText.TextXAlignment = Enum.TextXAlignment.Left
- statusText.Parent = card
-
- -- Progress bar background
- local barBg = Instance.new("Frame")
- barBg.Name = "barbg"
- barBg.Position = UDim2.new(0, 18, 1, -42)
- barBg.Size = UDim2.new(1, -36, 0, 6)
- barBg.BackgroundColor3 = Color3.fromRGB(40, 35, 55)
- barBg.BorderSizePixel = 0
- barBg.Parent = card
- Instance.new("UICorner", barBg).CornerRadius = UDim.new(1, 0)
-
- -- Progress bar fill
- local barFill = Instance.new("Frame")
- barFill.Name = "fill"
- barFill.Size = UDim2.new(0, 0, 1, 0)
- barFill.BackgroundColor3 = Color3.fromRGB(130, 60, 220)
- barFill.BorderSizePixel = 0
- barFill.Parent = barBg
- Instance.new("UICorner", barFill).CornerRadius = UDim.new(1, 0)
-
- -- Footer text
- local footerLabel = Instance.new("TextLabel")
- footerLabel.Name = "footer"
- footerLabel.Position = UDim2.new(0, 18, 1, -28)
- footerLabel.Size = UDim2.new(1, -36, 0, 18)
- footerLabel.BackgroundTransparency = 1
- footerLabel.Text = "BSH  /  POWERED BY V4"
- footerLabel.TextColor3 = Color3.fromRGB(100, 95, 120)
- footerLabel.TextSize = 11
- footerLabel.Font = Enum.Font.Gotham
- footerLabel.TextXAlignment = Enum.TextXAlignment.Left
- footerLabel.Parent = card
-
- -- Animate: progress bar fills + status text changes
- local steps = {
-  {pct = 0.15, msg = "Preparing your controls"},
-  {pct = 0.30, msg = "Loading anti-ban modules"},
-  {pct = 0.50, msg = "Initializing hook system"},
-  {pct = 0.65, msg = "Setting up remote handlers"},
-  {pct = 0.80, msg = "Loading UI framework"},
-  {pct = 0.95, msg = "Almost ready.."},
- }
-
- task.spawn(function()
-  for _, step in ipairs(steps) do
-   pcall(function()
-    statusText.Text = step.msg
-    TweenService:Create(barFill, TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-     Size = UDim2.new(step.pct, 0, 1, 0)
-    }):Play()
-   end)
-   task.wait(0.45)
-  end
-  -- Fill to 100%
-  pcall(function()
-   statusText.Text = "Ready!"
-   loadText.Text = "LOADED"
-   TweenService:Create(barFill, TweenInfo.new(0.3, Enum.EasingStyle.Quad), {
-    Size = UDim2.new(1, 0, 1, 0)
-   }):Play()
-  end)
-  task.wait(0.6)
-  -- Fade out
-  pcall(function()
-   TweenService:Create(overlay, TweenInfo.new(0.5, Enum.EasingStyle.Quad), {
-    BackgroundTransparency = 1
-   }):Play()
-   TweenService:Create(card, TweenInfo.new(0.5, Enum.EasingStyle.Quad), {
-    BackgroundTransparency = 1
-   }):Play()
-   for _, obj in ipairs(card:GetDescendants()) do
-    pcall(function()
-     if obj:IsA("TextLabel") then
-      TweenService:Create(obj, TweenInfo.new(0.4), {TextTransparency = 1}):Play()
-     elseif obj:IsA("Frame") then
-      TweenService:Create(obj, TweenInfo.new(0.4), {BackgroundTransparency = 1}):Play()
-     elseif obj:IsA("UIStroke") then
-      TweenService:Create(obj, TweenInfo.new(0.4), {Transparency = 1}):Play()
-     end
-    end)
-   end
-  end)
-  task.wait(0.6)
-  pcall(function() sg:Destroy() end)
-  _buildingDone = true
- end)
-
- -- Wait for building UI to finish before continuing
- local timeout = os.clock() + 6
- while not _buildingDone and os.clock() < timeout do
-  task.wait(0.1)
- end
-end)
+-- (pantalla de carga eliminada: el menu abre directo al ejecutar)
 
 -- ══════════════════════════════════════════════
 -- FASE 1/3: Infrastructure + Combat + Silent Aim
@@ -552,15 +333,7 @@ end
   return char:FindFirstChildOfClass("Humanoid")
  end
 
- local Sprint = require(ReplicatedStorage.Modules.Game.Sprint)
- local consume_stamina = Sprint.consume_stamina
- local SprintBar = nil
- pcall(function()
-  if debug and debug.getupvalue then
-   SprintBar = debug.getupvalue(consume_stamina, 2).sprint_bar
-  end
- end)
-
+ 
 -- ══════════════════════════════════════════════
 --  CARGA DE UI (WindUI / Icons)
 -- ══════════════════════════════════════════════
@@ -626,8 +399,8 @@ local HubGui = Instance.new("ScreenGui")
 
  local dragging_btn, dragStart_btn, startPos_btn = false, nil, nil
  local hasDragged_btn, totalDistance_btn = false, 0
- local isOpen = false
- pcall(function() Window:Close() end)
+ local isOpen = true
+ pcall(function() Window:Open() end)
 
  ImageButton.InputBegan:Connect(function(input)
   if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
@@ -866,76 +639,6 @@ local SpinAngle = 0
   Callback = function(Value) SPIN_SPEED = Value end
  })
 end -- [fix locals]
-
- -- Infinite Stamina
- local EnabledInfiniteStamina = false
- local InfiniteStaminaToggle = nil
- InfiniteStaminaToggle = MainTab:Toggle({
-  Title = "Infinite Stamina", Flag = "Inf", Value = false,
-  Callback = function(Value)
-   EnabledInfiniteStamina = Value
-   if Value then
-    local ok, SprintMod = pcall(function() return require(ReplicatedStorage.Modules.Game.Sprint) end)
-    if ok and SprintMod then
-     local consumeFn = SprintMod.consume_stamina
-     local sprintBar = nil
-     pcall(function()
-      local getuv = (debug and debug.getupvalue) or (typeof(getupvalue) == "function" and getupvalue)
-      if getuv then sprintBar = getuv(consumeFn, 2).sprint_bar end
-     end)
-     if not sprintBar and SprintBar then sprintBar = SprintBar end
-     if sprintBar then
-      local originalUpdate = sprintBar.update
-      sprintBar.update = function(...)
-       return originalUpdate(function() return 1 end)
-      end
-      Settings.OriginalSprintUpdate = originalUpdate
-      Settings.AutoSprintLoop = task.spawn(function()
-       while EnabledInfiniteStamina do
-        pcall(function()
-         Net.send("set_sprinting_1", true)
-         task.wait(0.5)
-         Net.send("set_sprinting_1", false)
-        end)
-        task.wait(0.1)
-       end
-       pcall(function() Net.send("set_sprinting_1", false) end)
-      end)
-      WindUI:Notify({ Title = "✅ INF STAMINA", Duration = 3 })
-     else
-      EnabledInfiniteStamina = false
-      if InfiniteStaminaToggle then
-       pcall(function()
-        if InfiniteStaminaToggle.Set then InfiniteStaminaToggle:Set(false)
-        elseif InfiniteStaminaToggle.SetValue then InfiniteStaminaToggle:SetValue(false) end
-       end)
-      end
-     end
-    end
-   else
-    if Settings.AutoSprintLoop then
-     pcall(function() task.cancel(Settings.AutoSprintLoop) end)
-     Settings.AutoSprintLoop = nil
-    end
-    pcall(function() Net.send("set_sprinting_1", false) end)
-    local ok, SprintMod = pcall(function() return require(ReplicatedStorage.Modules.Game.Sprint) end)
-    if ok and SprintMod then
-     local consumeFn = SprintMod.consume_stamina
-     local sprintBar = nil
-     pcall(function()
-      local getuv = (debug and debug.getupvalue) or (typeof(getupvalue) == "function" and getupvalue)
-      if getuv then sprintBar = getuv(consumeFn, 2).sprint_bar end
-     end)
-     if not sprintBar and SprintBar then sprintBar = SprintBar end
-     if sprintBar and Settings.OriginalSprintUpdate then
-      sprintBar.update = Settings.OriginalSprintUpdate
-      Settings.OriginalSprintUpdate = nil
-     end
-    end
-    WindUI:Notify({ Title = "❌ Auto Sprint Disabled", Duration = 3 })
-   end
-  end
- })
 
  -- Auto Recolect Mansion
 -- ══════════════════════════════════════════════
@@ -4214,77 +3917,6 @@ end -- [fix locals]
    pcall(function() seat.Steer = steerInt end)
   end
 
-  -- ══════════════════════════════════════════════════════════
-  --  OBSTACLE HOP (montana): al venir un obstaculo el carro SUBE y
-  --  luego BAJA a la MISMA velocidad vertical, sin frenar el avance.
-  --  Todo vive dentro de CarSpeedRuntime (sin locals nuevos).
-  -- ══════════════════════════════════════════════════════════
-  CarSpeedRuntime.HopCfg = { enabled = true, speed = 38, maxHeight = 12, lookMin = 8, minStep = 0.7 }
-  CarSpeedRuntime.Hop = {
-   active = false, y = nil, rest = 2.2, lastScan = 0,
-   aheadTop = nil, rearY = nil, vehicle = nil, params = nil, topParams = nil,
-  }
-
-  -- Devuelve (altura del obstaculo adelante o nil, altura del piso bajo la parte trasera)
-  CarSpeedRuntime.HopScan = function(vehicle, forcePart, d, speed, base)
-   local cfg, hop = CarSpeedRuntime.HopCfg, CarSpeedRuntime.Hop
-   if not hop.params then
-    hop.params = RaycastParams.new()
-    hop.params.FilterType = Enum.RaycastFilterType.Exclude
-    hop.params.IgnoreWater = true
-    hop.params.RespectCanCollide = true
-    hop.topParams = RaycastParams.new()
-    hop.topParams.FilterType = Enum.RaycastFilterType.Include
-    hop.topParams.IgnoreWater = true
-    hop.topParams.RespectCanCollide = true
-   end
-   local filter = { vehicle, LocalPlayer.Character }
-   if CarSpeedRuntime.WaterFloor then table.insert(filter, CarSpeedRuntime.WaterFloor) end
-   hop.params.FilterDescendantsInstances = filter
-
-   local pos = forcePart.Position
-   local reach = math.clamp(cfg.lookMin + speed * 0.14, cfg.lookMin, 34)
-   local right = Vector3.new(-d.Z, 0, d.X)
-   local ceilingY = base + cfg.maxHeight
-   local best = nil
-   -- Los rayos se miden desde el PISO (no desde el carro): asi, aunque el carro
-   -- ya este elevado, el obstaculo sigue detectandose hasta pasarlo.
-   local heights = { base + 0.9, base + math.max(hop.rest, 1.5) }
-   for _, oy in ipairs(heights) do
-    for _, side in ipairs({ -2.4, 0, 2.4 }) do
-     local origin = Vector3.new(pos.X, oy, pos.Z) + right * side
-     local hit = workspace:Raycast(origin, d * reach, hop.params)
-     local inst = hit and hit.Instance
-     if inst and not (inst.Parent and inst.Parent:FindFirstChildOfClass("Humanoid")) then
-      local top = nil
-      local probe = Vector3.new(hit.Position.X + d.X * 0.6, ceilingY + 2, hit.Position.Z + d.Z * 0.6)
-      if inst:IsA("Terrain") then
-       local down = workspace:Raycast(probe, Vector3.new(0, -(cfg.maxHeight + 30), 0), hop.params)
-       top = down and down.Position.Y or hit.Position.Y
-      elseif inst:IsA("BasePart") then
-       local cf, s = inst.CFrame, inst.Size
-       local aabbTop = cf.Position.Y + (math.abs(cf.RightVector.Y) * s.X
-        + math.abs(cf.UpVector.Y) * s.Y + math.abs(cf.LookVector.Y) * s.Z) * 0.5
-       if aabbTop <= ceilingY then
-        hop.topParams.FilterDescendantsInstances = { inst }
-        local down = workspace:Raycast(probe, Vector3.new(0, -(cfg.maxHeight + 30), 0), hop.topParams)
-        top = down and down.Position.Y or aabbTop
-       end
-      end
-      -- Mas alto que maxHeight = pared/edificio: no se intenta saltar
-      if top and top <= ceilingY and (not best or top > best) then best = top end
-     end
-    end
-   end
-
-   -- Piso bajo la parte trasera: evita bajar antes de que las llantas de atras pasen
-   local rearY = nil
-   local rearOrigin = pos - d * 4 + Vector3.new(0, 8, 0)
-   local rearHit = workspace:Raycast(rearOrigin, Vector3.new(0, -40, 0), hop.params)
-   if rearHit then rearY = rearHit.Position.Y end
-   return best, rearY
-  end
-
   local function applyCarVehicleSpeed(vehicle, seat, deltaTime)
    if not vehicle or not seat or not seat.Parent then return end
 
@@ -4311,8 +3943,7 @@ end -- [fix locals]
    local lookVec     = seat.CFrame.LookVector
    local curVel      = forcePart.AssemblyLinearVelocity
    -- Estabilizar Y solo sin Fly (con Fly la altura se controla abajo)
-   if not FlyEnabled and not (CarSpeedRuntime.Hop and CarSpeedRuntime.Hop.active)
-    and math.abs(curVel.Y) > 3 then
+   if not FlyEnabled and math.abs(curVel.Y) > 3 then
     curVel = Vector3.new(curVel.X, math.clamp(curVel.Y, -2.5, 2.5), curVel.Z)
     pcall(function()
      forcePart.AssemblyLinearVelocity = curVel
@@ -4599,65 +4230,8 @@ end -- [fix locals]
      wf.CanTouch = false
     end
 
-    -- ── OBSTACLE HOP (montana): sube y baja sobre obstaculos a la MISMA velocidad vertical ──
-    -- La velocidad horizontal no se toca: el carro no frena al subir ni al bajar.
-    local hopOn = false
+    -- Anti-volar solo cuando NO hay Fly
     pcall(function()
-     local cfg, hop = CarSpeedRuntime.HopCfg, CarSpeedRuntime.Hop
-     if hop.vehicle ~= vehicle then
-      hop.vehicle = vehicle
-      hop.active, hop.y, hop.aheadTop, hop.rearY, hop.rest = false, nil, nil, nil, 2.2
-     end
-     if not cfg.enabled or onWater or not groundY then
-      hop.active, hop.y = false, nil
-      return
-     end
-     local vNow = forcePart.AssemblyLinearVelocity
-     -- Reposo: medir cuanto flota el chasis sobre el piso (solo en plano)
-     if not hop.active and math.abs(vNow.Y) < 2 then
-      hop.rest = hop.rest + (math.clamp(pos.Y - groundY, 0.8, 6) - hop.rest) * 0.1
-     end
-     -- Escanear adelante ~25 veces por segundo
-     local nowT = tick()
-     if nowT - hop.lastScan >= 0.04 then
-      hop.lastScan = nowT
-      local spd = horizVel.Magnitude
-      if spd > 3 and math.abs(throttle) >= 0.08 then
-       hop.aheadTop, hop.rearY = CarSpeedRuntime.HopScan(vehicle, forcePart, horizVel.Unit, spd, groundY)
-      else
-       hop.aheadTop, hop.rearY = nil, nil
-      end
-     end
-     local lift = 0
-     if hop.aheadTop and hop.aheadTop - groundY >= cfg.minStep then
-      lift = math.clamp(hop.aheadTop - groundY, 0, cfg.maxHeight)
-     end
-     local base = math.max(groundY, hop.rearY or groundY)
-     local desired = base + hop.rest + lift
-     if not hop.active then
-      -- Entrar: obstaculo adelante, o el piso cayo de golpe (borde/escalon)
-      if lift > 0 or (pos.Y - desired) > 1.2 then
-       hop.active = true
-       hop.y = pos.Y
-      end
-     end
-     if hop.active then
-      -- Mismo paso por segundo hacia arriba que hacia abajo
-      local step = cfg.speed * elapsed
-      hop.y = hop.y + math.clamp(desired - hop.y, -step, step)
-      if lift == 0 and math.abs(desired - hop.y) < 0.1 and math.abs(pos.Y - desired) < 0.6 then
-       hop.active, hop.y = false, nil
-       return
-      end
-      local yVel = math.clamp((hop.y - pos.Y) * 14, -cfg.speed, cfg.speed)
-      forcePart.AssemblyLinearVelocity = Vector3.new(vNow.X, yVel, vNow.Z)
-      hopOn = true
-     end
-    end)
-
-    -- Anti-volar solo cuando NO hay Fly (y no durante un Obstacle Hop)
-    pcall(function()
-     if hopOn then return end
      local cv = forcePart.AssemblyLinearVelocity
      local targetY = math.clamp(cv.Y, -1.2, 0.4)
      if onWater then targetY = math.clamp(cv.Y, -1.0, 0.8) end
@@ -4868,10 +4442,6 @@ end -- [fix locals]
     CarSpeedRuntime.Connection:Disconnect()
     CarSpeedRuntime.Connection = nil
    end
-   if CarSpeedRuntime.Hop then
-    CarSpeedRuntime.Hop.active = false
-    CarSpeedRuntime.Hop.y = nil
-   end
    restoreCarSpeedLimits()
    resetVehicleJoystick()
    updateVehicleJoystickVisibility()
@@ -4961,28 +4531,2142 @@ end -- [fix locals]
    end,
   })
 
-  -- Obstacle Hop: sube y baja sobre obstaculos a la misma velocidad vertical
-  VehicleTab:Toggle({
-   Title = "Obstacle Hop",
-   Flag = "obstacle_hop",
-   Value = true,
-   Callback = function(value)
-    CarSpeedRuntime.HopCfg.enabled = value == true
-    if not value then
-     CarSpeedRuntime.Hop.active = false
-     CarSpeedRuntime.Hop.y = nil
-    end
-   end })
-  VehicleTab:Slider({
-   Title = "Hop Speed (sube/baja)",
-   Flag = "obstacle_hop_speed",
-   Step = 1,
-   Value = { Min = 10, Max = 90, Default = 38 },
-   Callback = function(value)
-    CarSpeedRuntime.HopCfg.speed = math.clamp(tonumber(value) or 38, 10, 90)
-   end,
-  })
  end
+ -- ── MOD CAR (volante montana) ──
+ VehicleTab:Section({ Title = "Mod Car" })
+ VehicleTab:Toggle({
+  Title = "Mod Car",
+  Flag = "mod_car",
+  Value = false,
+  Callback = function(value)
+   local env = (type(getgenv) == "function" and getgenv()) or _G
+   if value == true then
+    task.spawn(function()
+     local fn, compileErr = loadstring([=====[
+-- MONTANA VOLANTE V41 | WORLD PASS 360: OBSTACULOS Y PAREDES INVISIBLES
+-- Base: V40 -> V35. Conserva el giro 360, bolita MONTANA, camara libre,
+-- control por camara, MoveCar, hover de chasis + llantas, antiderrape y
+-- freno progresivo. (Historial de versiones condensado; el codigo no cambia.)
+-- LIMITES: Terrain, meshes piso+pared en una sola pieza y autoridad del
+-- servidor pueden impedir atravesar objetos o evitar dano.
+
+local Players = game:GetService('Players')
+local UserInputService = game:GetService('UserInputService')
+local RunService = game:GetService('RunService')
+local TweenService = game:GetService('TweenService')
+
+-- CONFIGURACION DEL MOVIMIENTO (sin cambiar el joystick ni su camara).
+local MOVE_CAR_FALLBACK_SPEED = 95 -- studs por segundo si no hay velocidad de asiento
+local MOVE_CAR_MAX_SPEED = 140 -- limite de seguridad del control externo
+-- Solo cambia la entrada tactil; Move Car y el motor de giro siguen intactos.
+-- 4px evita movimiento por solo apoyar el dedo y permite diagonales de 360.
+local JOYSTICK_DIRECTION_DEADZONE_PX = 4 -- gesto leve, sin activar al simple toque
+local JOYSTICK_DIRECTION_RELEASE_PX = 2 -- histeresis, menos cortes al trazar circulos
+-- Un solo giro constante: se conserva el destino 360 pero SIN "turbo"
+-- cuando el dedo cambia rapido de direccion. La camara queda independiente.
+-- V32: seguimiento directo del dedo, sin cola de pasos de giro.
+-- El tope de 150 grados conserva el SENTIDO acumulado de las donas;
+-- AlignOrientation nunca recibe una meta mayor de 180 grados desde
+-- el rumbo fisico, evitando que el motor busque un atajo al reves.
+-- No hay turbo por velocidad tactil: cada angulo es la meta inmediata.
+local TURN_FIXED_RESPONSIVENESS = 185
+local TURN_FIXED_MAX_ANGULAR_VELOCITY = 58
+local TURN_MAX_PHYSICAL_LEAD = math.rad(150) -- meta fisica adelantada hasta 150 grados
+-- Transicion de velocidad: ni aceleracion instantanea al tocar, ni
+-- AssemblyLinearVelocity = 0 al soltar (eso causaba el golpe de frenado).
+local MOVE_CAR_ACCEL_PER_SECOND = 180
+local MOVE_CAR_TURN_ACCEL_PER_SECOND = 150
+local MOVE_CAR_BRAKE_PER_SECOND = 780
+local MOVE_CAR_STOP_THRESHOLD = 2.0
+local MOVE_CAR_TURN_MIN_SPEED = 0.30
+-- Antiderrape: reducir la velocidad lateral sin teletransportes ni frenazos.
+-- Los dos controles solo trabajan sobre X/Z, nunca sobre la elevacion.
+local ANTI_DRIFT_MOTOR_SIDE_DECEL = 850 -- studs/s^2: correccion del rumbo de MoveCar
+local ANTI_DRIFT_SIDE_DAMPING = 23 -- fuerza contraria a la velocidad lateral
+local ANTI_DRIFT_MAX_LATERAL_ACCEL = 390 -- limite para evitar golpes repentinos
+local ANTI_DRIFT_FORCE_RESPONSE = 42 -- entrada amortiguada de la fuerza
+
+-- HOVER DEL AUTO COMPLETO: el deslizador realmente cambia la altura.
+-- Partimos de la separacion natural medida al sentarse (0.10 por defecto).
+-- El limite de 3 studs es visible sin permitir un levantamiento extremo.
+local HOVER_MIN_CLEARANCE = 0.00
+local HOVER_MAX_CLEARANCE = 6.00
+local HOVER_DEFAULT_CLEARANCE = 2.00
+local HOVER_UPDATE_INTERVAL = 0.05
+local HOVER_SEAT_SETTLE_SECONDS = 0.14
+local HOVER_SPRING = 73 -- V85.58: recupera altura con mas fuerza al subir lomas y cruzar huecos
+local HOVER_DAMPING = 31 -- amortiguacion para evitar saltos al recuperar altura
+local HOVER_FORCE_RESPONSE = 16 -- suavizar cambios de fuerza entre sondeos
+local HOVER_SLIDER_SMOOTHING = 5 -- actualizar altura objetivo sin tirones
+local HOVER_UP_ACCEL_LIMIT = 245 -- reserva vertical para cuestas y carretera sin colision
+local HOVER_DOWN_ACCEL_LIMIT = 110 -- bajar suave con suelo REAL, nunca caer al entrar en un hueco
+local HOVER_GROUND_STEP_LIMIT = 0.80 -- ignorar escalones/lecturas extranas
+local HOVER_MAX_SLOPE_EXTRA = 0.36 -- margen maximo sobre baches/desniveles
+local HOVER_SLOPE_BLEND = 6 -- el margen extra aparece suavemente
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild('PlayerGui')
+local environment = ((type(getgenv) == 'function') and getgenv()) or _G
+local hoverExtraClearance = math.clamp(
+    tonumber(environment.MONTANA_STICK_HOVER_HEIGHT) or HOVER_DEFAULT_CLEARANCE,
+    HOVER_MIN_CLEARANCE, HOVER_MAX_CLEARANCE)
+-- Ajuste de altura: 0 = parte baja de la pantalla; 1 = parte alta.
+local VERTICAL_MIN, VERTICAL_MAX = 0.24, 0.86
+local verticalSetting = math.clamp(tonumber(environment.MONTANA_STICK_VERTICAL_SETTING) or 0.21, 0, 1)
+local joystickYScale = math.clamp(VERTICAL_MAX - verticalSetting * (VERTICAL_MAX - VERTICAL_MIN) - 0.055, 0.22, 0.82) -- V85.58: volante un poco mas arriba
+
+-- Cerrar la vista previa decorativa para que no cubra el volante funcional.
+if type(environment.MONTANA_WHEEL_PREVIEW_CLOSE) == 'function' then
+    pcall(environment.MONTANA_WHEEL_PREVIEW_CLOSE)
+end
+local oldWheelPreview = playerGui:FindFirstChild('MONTANA_WHEEL_STYLE_PREVIEW')
+if oldWheelPreview then oldWheelPreview:Destroy() end
+
+-- Apagar las versiones antiguas si aun siguen ejecutandose en esta sesion.
+if type(environment.MONTANA_CAR_STICK_STOP) == 'function' then
+    pcall(environment.MONTANA_CAR_STICK_STOP)
+end
+if type(environment.MONTANA_ONLY_DIRECTION_STOP) == 'function' then
+    pcall(environment.MONTANA_ONLY_DIRECTION_STOP)
+end
+pcall(function()
+    RunService:UnbindFromRenderStep('MONTANA_DRIVE_FRONT_CAMERA_V12')
+end)
+for _, name in ipairs({'MONTANA_CAR_STICK_FRONT_GHOST','MONTANA_ONLY_DIRECTION_GUI'}) do
+    local old = playerGui:FindFirstChild(name)
+    if old then old:Destroy() end
+end
+
+local live = true
+local carModel = nil
+local carSeat = nil
+local carRoot = nil
+local alignmentAttachment = nil
+local angularMotor = nil -- AlignOrientation: direccion + nivelacion
+local levelGyro = nil -- reservado para limpieza de versiones anteriores
+local levelRootToSeat = nil
+local hoverAttachment = nil
+local hoverForce = nil
+local hoverInitialClearance = nil
+local hoverFilteredGround = nil
+local hoverEnteredAt = 0
+local hoverAccum = 0
+local hoverLastGroundAt = 0
+local hoverSmoothedAcceleration = 0
+local hoverSmoothedSlopeExtra = 0
+local hoverSmoothedSliderHeight = hoverExtraClearance
+local hoverProbeWidth = 2.2
+local hoverProbeLength = 3.5
+local hoverAssemblyForces = {} -- assemblies de ruedas/suspension independientes
+local hoverLastAssemblySync = 0
+-- V85.7: no desmontar el hover cuando Snap mueve temporalmente el coche.
+-- Conservar la separacion original del chasis respecto al suelo y rearmar
+-- las sondas al regresar: vuelve a quedar 2 studs por encima de las llantas.
+local wheelSuspendedLastFrame = false
+local function wheelPausedBySnap()
+    local check = environment.MONTANA_HUB_WHEEL_SNAP_BUSY
+    if type(check) ~= 'function' then return false end
+    local ok, paused = pcall(check)
+    return ok and paused == true
+end
+local function wheelUnderSnap()
+    local check = environment.MONTANA_HUB_WHEEL_IS_SNAPPED
+    if type(check) ~= 'function' then return false end
+    local ok, snapped = pcall(check)
+    return ok and snapped == true
+end
+local function wheelSpinActive()
+    local check=environment.MONTANA_HUB_WHEEL_SPIN_ACTIVE
+    if type(check)~="function" then return false end
+    local ok,spinning=pcall(check)
+    return ok and spinning==true
+end
+local wheelSpinWasActive=false
+local smoothedYawCommand = 0
+local turnMotorBaseTorque = 0
+local moveVelocityGoal = Vector3.zero
+local moveAttachment = nil
+local moveMotor = nil
+local antiDriftForce = nil -- VectorForce lateral en centro de masa, sin eje Y
+local moveSpeed = MOVE_CAR_FALLBACK_SPEED
+local desiredAngleUnwrapped = 0 -- destino acumulado: puede alcanzar 2pi, 4pi, 6pi...
+local actualAngleUnwrapped = 0 -- rumbo real del chasis, tambien acumulado
+local turnSetpointUnwrapped = 0 -- orden intermedia enviada al motor
+local lastDesiredRaw = nil
+local lastActualRaw = nil
+local initialSeatForward = nil
+local desiredAngle = 0 -- angulo local del joystick (solo para lectura del gesto)
+local desiredWorldForward = nil -- rumbo real, independiente de cambios posteriores de camara
+local gestureCameraForward = nil -- direccion actual de camara (actualizada durante el gesto)
+local hasSteered = false
+local dragging = false
+local dragInput = nil
+local dragStartPosition = nil -- centro del gesto: tocar no dirige, desplazar si
+local moveInputActive = false -- evita avanzar con el dedo en el centro
+-- V85.14: el TP Items consulta el estado tactil REAL del volante V41.
+-- No interrumpe MoveCar con un salto/TP mientras el dedo esta conduciendo.
+local montanaWheelDriving = function()
+    return live and carSeat ~= nil and moveInputActive == true
+end
+environment.MONTANA_HUB_WHEEL_IS_DRIVING = montanaWheelDriving
+
+local steeringEdgeEngaged = false -- V34: gesto activado tras 6px, no al tocar
+local lastPolledTouchX, lastPolledTouchY = nil, nil
+-- START SAFE: nunca quitar el piso al subir al carro. El usuario puede
+-- activar WORLD PASS manualmente cuando ya tenga el auto estable.
+local guardEnabled = false
+local originalCollisions = {} -- piezas del MAPA con CanCollide=true antes de World Pass
+-- Colision de terceros: proteccion local con un segundo mecanismo por pares.
+-- Mapa y otros carros; nunca desactivar el propio chasis o las ruedas.
+local phaseOps = {} -- operaciones PHASE+ (alcance local)
+local connections = {}
+
+-- CAMARA NATIVA: el joystick solo controla el coche. La camara conserva
+-- los controles tactiles ORIGINALES de Roblox, pero sigue un objetivo
+-- que se traslada con el auto y NO hereda la rotacion del chasis.
+local cameraActive = false
+local cameraView = nil
+local cameraOldType = nil
+local cameraOldSubject = nil
+local cameraProxy = nil
+local cameraRenderName = 'MONTANA_JOYSTICK_V8_NATIVE_CAMERA'
+local cameraSteerRenderName = 'MONTANA_V29_CAMERA_RELATIVE_ACTIVE_STEER'
+
+-- Si otra version dejo la camara Scriptable, restaurarla una unica vez.
+-- Despues NO volveremos a tocar Camera.CFrame.
+pcall(function()
+    local cam = workspace.CurrentCamera
+    if cam and cam.CameraType == Enum.CameraType.Scriptable then
+        local character = player.Character
+        local hum = character and character:FindFirstChildOfClass('Humanoid')
+        if hum then cam.CameraSubject = hum end
+        cam.CameraType = Enum.CameraType.Custom
+    end
+end)
+
+local function connect(signal, callback)
+    local c = signal:Connect(callback)
+    table.insert(connections, c)
+    return c
+end
+
+local function make(className, props, parent)
+    local obj = Instance.new(className)
+    for key, value in pairs(props) do
+        obj[key] = value
+    end
+    if parent then obj.Parent = parent end
+    return obj
+end
+
+local accent = Color3.fromRGB(171, 98, 250)
+local gui = make('ScreenGui', {
+    Name = 'MONTANA_ONLY_DIRECTION_GUI',
+    DisplayOrder = 215,
+    ResetOnSpawn = false,
+    IgnoreGuiInset = true,
+    ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+}, playerGui)
+
+-- V85.58: ocultar SOLO controles nativos al sentarse (sin tocar TouchGui).
+-- Agrupar datos y metodos en una sola variable para respetar el limite
+-- de variables locales del chunk del volante V41.
+local nativeUI={
+    -- Ocultar SOLO el volante original, sin quitar botones nativos
+    -- de avanzar, frenar o salir del vehiculo.
+    names={
+        steeringwheel=true, steerwheel=true, vehiclewheel=true,
+        carwheel=true, carsteeringwheel=true, vehiclesteeringwheel=true,
+        drivesteeringwheel=true, steeringwheelgui=true,
+        steeringwheelbutton=true, steeringwheelframe=true,
+        steeringframe=true, wheelgui=true, wheelpanel=true,
+        vehiclewheelgui=true, wheelcontrol=true, wheelcontrols=true,
+    },
+    hidden=setmetatable({}, {__mode='k'}),
+}
+function nativeUI.hide(obj)
+    if not obj or not obj.Parent or obj:IsDescendantOf(gui) then return end
+    if not (obj:IsA('GuiObject') or obj:IsA('LayerCollector')) then return end
+    if not nativeUI.names[string.lower(obj.Name)] then return end
+    if nativeUI.hidden[obj]~=nil then return end
+    pcall(function()
+        if obj:IsA('LayerCollector') then
+            nativeUI.hidden[obj]={property='Enabled',original=obj.Enabled}
+            obj.Enabled=false
+        else
+            nativeUI.hidden[obj]={property='Visible',original=obj.Visible}
+            obj.Visible=false
+        end
+    end)
+end
+function nativeUI.hideAll()
+    for _,obj in ipairs(playerGui:GetDescendants()) do nativeUI.hide(obj) end
+end
+function nativeUI.restore()
+    for obj,record in pairs(nativeUI.hidden) do
+        if obj and obj.Parent then
+            pcall(function() obj[record.property]=record.original end)
+        end
+        nativeUI.hidden[obj]=nil
+    end
+end
+connect(playerGui.DescendantAdded,function(obj)
+    if carSeat and carSeat.Parent then nativeUI.hide(obj) end
+end)
+
+local WHEEL_VISUAL_SCALE = 0.84 -- 16% mas pequeno; conservamos la geometria tactil
+local ring = make('Frame', {
+    Name = 'MontanaFunctionalSportWheel',
+    AnchorPoint = Vector2.new(0, .5),
+    Position = UDim2.new(0, 23, joystickYScale, 0),
+    Size = UDim2.fromOffset(164, 164),
+    BackgroundColor3 = Color3.fromRGB(20, 15, 31),
+    BackgroundTransparency = 1,
+    BorderSizePixel = 0,
+    Active = true,
+    Visible = false,
+}, gui)
+make('UICorner', { CornerRadius = UDim.new(1, 0) }, ring)
+make('UIScale', { Name = 'MONTANA_COMPACT_WHEEL_SCALE', Scale = WHEEL_VISUAL_SCALE }, ring)
+make('UIStroke', { Color = accent, Thickness = 2, Transparency = 1 }, ring)
+make('UIGradient', {
+    Rotation = 90,
+    Color = ColorSequence.new(Color3.fromRGB(49, 29, 68), Color3.fromRGB(14, 11, 24)),
+}, ring)
+
+local centerMark = make('Frame', {
+    Size = UDim2.fromOffset(7, 7),
+    AnchorPoint = Vector2.new(.5, .5),
+    Position = UDim2.fromScale(.5, .5),
+    BackgroundColor3 = Color3.fromRGB(185, 159, 226),
+    BorderSizePixel = 0,
+}, ring)
+centerMark.Visible = false
+make('UICorner', { CornerRadius = UDim.new(1, 0) }, centerMark)
+local label = make('TextLabel', {
+    Size = UDim2.fromOffset(101, 23),
+    AnchorPoint = Vector2.new(.5, .5),
+    Position = UDim2.fromScale(.5, .7),
+    BackgroundTransparency = 1,
+    Text = 'DIRECTION 360',
+    Font = Enum.Font.GothamBold,
+    TextSize = 9,
+    TextColor3 = Color3.fromRGB(223, 206, 246),
+}, ring)
+label.Visible = false
+
+-- El centro MONTANA ahora ES la bolita: 66px para que todo el logo se mueva
+-- dentro del aro sin salirse por los bordes. No altera Move Car ni el giro.
+local knob = make('Frame', {
+    Name = 'DirectionBall',
+    Size = UDim2.fromOffset(66, 66),
+    AnchorPoint = Vector2.new(.5, .5),
+    Position = UDim2.fromScale(.5, .5), -- En reposo, centro exacto.
+    BackgroundColor3 = accent,
+    BorderSizePixel = 0,
+    Active = true,
+    ZIndex = 16,
+}, ring)
+make('UICorner', { CornerRadius = UDim.new(1, 0) }, knob)
+local hiddenKnobStroke = make('UIStroke', {
+    Color = Color3.fromRGB(232, 191, 255), Thickness = 1.5, Transparency = 1,
+}, knob)
+knob.BackgroundTransparency = 1 -- sigue calculando angulo/radio; sin bolita visible
+
+
+
+
+local wheelUI = {}
+do
+-- VOLANTE SPORT TRANSPARENTE. Copia visual del preview aprobado.
+-- Las piezas son SOLO cosmeticas: ninguna agrega fuerzas al automovil.
+local wheelPurple = Color3.fromRGB(176, 98, 255)
+local wheelLilac = Color3.fromRGB(221, 181, 255)
+local wheelBlack = Color3.fromRGB(15, 13, 24)
+local function wheelCircle(parent, diameter, color, transparency, z)
+    local part = make('Frame', {
+        AnchorPoint = Vector2.new(.5, .5),
+        Position = UDim2.fromScale(.5, .5),
+        Size = UDim2.fromOffset(diameter, diameter),
+        BackgroundColor3 = color,
+        BackgroundTransparency = transparency,
+        BorderSizePixel = 0,
+        ZIndex = z,
+    }, parent)
+    make('UICorner', { CornerRadius = UDim.new(1, 0) }, part)
+    return part
+end
+local function wheelOutline(part, color, thick, alpha)
+    return make('UIStroke', {
+        ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+        Color = color, Thickness = thick, Transparency = alpha,
+    }, part)
+end
+-- V85.58: sin cabecera, titulo ni X; solo el volante tactil.
+local wheelShadow = wheelCircle(ring, 162, Color3.fromRGB(11, 10, 17), .88, 5)
+wheelOutline(wheelShadow, Color3.fromRGB(58, 39, 86), 2, .66)
+local wheelBody = wheelCircle(ring, 152, Color3.fromRGB(23, 18, 36), .79, 6)
+wheelOutline(wheelBody, wheelPurple, 3, .34)
+make('UIGradient', {
+    Rotation = 90,
+    Color = ColorSequence.new(Color3.fromRGB(46, 32, 65),
+        Color3.fromRGB(12, 11, 21)),
+}, wheelBody)
+wheelUI.visual = make('Frame', {
+    Name = 'RotatingSportWheel',
+    AnchorPoint = Vector2.new(.5, .5),
+    Position = UDim2.fromScale(.5, .5),
+    Size = UDim2.fromOffset(145, 145),
+    BackgroundTransparency = 1, BorderSizePixel = 0,
+    ZIndex = 7,
+}, ring)
+local wheelRim = wheelCircle(wheelUI.visual, 139,
+    Color3.fromRGB(15, 13, 23), 1, 8)
+wheelOutline(wheelRim, Color3.fromRGB(127, 83, 172), 9, .32)
+local wheelHighlight = wheelCircle(wheelUI.visual, 118,
+    Color3.fromRGB(15, 14, 22), 1, 9)
+wheelOutline(wheelHighlight, Color3.fromRGB(221, 176, 255), 1, .57)
+local wheelInside = wheelCircle(wheelUI.visual, 109,
+    Color3.fromRGB(14, 12, 24), .82, 8)
+for _, degrees in ipairs({0, 120, 240}) do
+    local spoke = make('Frame', {
+        Name = 'Spoke' .. tostring(degrees),
+        AnchorPoint = Vector2.new(.5, 1),
+        Position = UDim2.fromScale(.5, .5),
+        Size = UDim2.fromOffset(17, 51),
+        Rotation = degrees + 180,
+        BackgroundColor3 = Color3.fromRGB(67, 58, 82),
+        BackgroundTransparency = .48,
+        BorderSizePixel = 0, ZIndex = 10,
+    }, wheelUI.visual)
+    make('UICorner', {CornerRadius = UDim.new(0,5)}, spoke)
+    make('UIGradient', {
+        Rotation = 90,
+        Color = ColorSequence.new(Color3.fromRGB(124,108,147),
+            Color3.fromRGB(34,29,49)),
+    }, spoke)
+    local stripe = make('Frame', {
+        AnchorPoint = Vector2.new(.5, 0),
+        Position = UDim2.new(.5,0,0,7),
+        Size = UDim2.fromOffset(3,21),
+        BackgroundColor3 = wheelPurple,
+        BackgroundTransparency = .40,
+        BorderSizePixel = 0, ZIndex = 11,
+    }, spoke)
+    make('UICorner', {CornerRadius = UDim.new(0,3)}, stripe)
+end
+local topMark = make('Frame', {
+    AnchorPoint = Vector2.new(.5, 0),
+    Position = UDim2.fromScale(.5,.035),
+    Size = UDim2.fromOffset(21,7),
+    BackgroundColor3 = wheelPurple,
+    BackgroundTransparency = .36,
+    BorderSizePixel = 0, ZIndex = 12,
+}, wheelUI.visual)
+make('UICorner', {CornerRadius=UDim.new(0,5)}, topMark)
+-- Este es el mismo centro MONTANA del volante transparente de V32.
+-- Ahora es HIJO de la bolita y no del dibujo giratorio, por eso se
+-- desplaza siguiendo el dedo tal como el joystick tradicional.
+local hubOuter = wheelCircle(knob, 66,
+    Color3.fromRGB(25,20,36), .70, 17)
+wheelOutline(hubOuter,wheelLilac,1.5,.30)
+local hub = wheelCircle(knob, 57,
+    Color3.fromRGB(28,18,45), .68, 18)
+wheelOutline(hub,wheelPurple,2,.34)
+make('UIGradient', {
+    Rotation=45,
+    Color=ColorSequence.new(Color3.fromRGB(77,43,112),
+        Color3.fromRGB(15,12,24)),
+}, hub)
+make('TextLabel', {
+    Text='MONTANA', Font=Enum.Font.GothamBlack,
+    TextSize=10,TextColor3=Color3.fromRGB(245,227,255),
+    BackgroundTransparency=1,
+    AnchorPoint=Vector2.new(.5,.5),
+    Position=UDim2.fromScale(.5,.47),
+    Size=UDim2.fromOffset(64,19),ZIndex=19,
+}, hub)
+make('TextLabel', {
+    Text='360°',Font=Enum.Font.GothamSemibold,
+    TextSize=10,TextColor3=Color3.fromRGB(187,140,241),
+    BackgroundTransparency=1,
+    AnchorPoint=Vector2.new(.5,.5),
+    Position=UDim2.fromScale(.5,.73),
+    Size=UDim2.fromOffset(45,15),ZIndex=19,
+}, hub)
+-- V85.58: se quito tambien el subtitulo decorativo del volante.
+
+-- Surface tactil SOBRE el dibujo: el mismo algoritmo V29 recibe posicion
+-- de dedo y usa su angulo relativo a la camara. No inventa otro motor.
+wheelUI.touchSurface = make('TextButton', {
+    Name='WheelTouchInput',Text='',AutoButtonColor=false,
+    Active=true,BackgroundTransparency=1,
+    Position=UDim2.fromOffset(0,0),
+    Size=UDim2.fromScale(1,1),ZIndex=30,
+},ring)
+wheelUI.tween = nil
+wheelUI.lastAngle = nil
+wheelUI.cumulativeAngle = 0
+function wheelUI.angleAt(point)
+    local center = ring.AbsolutePosition + ring.AbsoluteSize * .5
+    return math.deg(math.atan2(point.X-center.X,center.Y-point.Y))
+end
+function wheelUI.resetVisual()
+    wheelUI.lastAngle = nil
+    if wheelUI.tween then wheelUI.tween:Cancel(); wheelUI.tween=nil end
+    wheelUI.tween=TweenService:Create(wheelUI.visual,
+        TweenInfo.new(.32,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),
+        {Rotation=0})
+    wheelUI.tween:Play()
+    wheelUI.cumulativeAngle=0
+end
+function wheelUI.trackFinger(point)
+    local angle = wheelUI.angleAt(point)
+    if not wheelUI.lastAngle then
+        wheelUI.lastAngle=angle
+        return
+    end
+    local delta=(angle-wheelUI.lastAngle+180)%360-180
+    wheelUI.lastAngle=angle
+    wheelUI.cumulativeAngle=wheelUI.cumulativeAngle+delta
+    wheelUI.visual.Rotation=wheelUI.cumulativeAngle
+end
+
+
+end -- decoraciones; solo wheelUI expone entradas y animacion
+
+-- V85.4: interfaz auxiliar eliminada. Solo queda visible el volante MONTANA.
+-- No crear STICK POS, ajustes de altura, Phase+, World Pass, linea o punto.
+-- La altura de hover y la posicion del volante se conservan desde la sesion:
+-- hoverExtraClearance y joystickYScale se inicializan arriba y siguen activos.
+-- Las fisicas MoveCar, giro 360, camara libre, hover y freno no se modifican.
+
+-- Joystick tradicional: en reposo la bolita esta EN EL CENTRO.
+-- Mientras la arrastras sigue al dedo dentro del aro, sin salir de el.
+local function drawKnob(relativeX, relativeY)
+    if relativeX == nil or relativeY == nil then
+        knob.Position = UDim2.fromScale(.5, .5)
+        return
+    end
+    -- Las coordenadas del dedo vienen en pixeles reales de pantalla.
+    -- UIScale reduce el dibujo; convertir al espacio logico del volante
+    -- antes de posicionar la bolita, para que NO se desplace de mas.
+    relativeX = relativeX / WHEEL_VISUAL_SCALE
+    relativeY = relativeY / WHEEL_VISUAL_SCALE
+    local centerX, centerY = 82, 82 -- el lienzo conserva 164x164 logicos
+    local radius = (164 - 66) * .5 - 1 -- bolita no abandona el aro
+    local magnitude = math.sqrt(relativeX * relativeX + relativeY * relativeY)
+    if magnitude > radius and magnitude > 0 then
+        local scale = radius / magnitude
+        relativeX = relativeX * scale
+        relativeY = relativeY * scale
+    end
+    knob.Position = UDim2.fromOffset(centerX + relativeX, centerY + relativeY)
+end
+
+
+-- V85.4: la linea visual al cofre fue retirada; no hay RenderStep asociado.
+
+local function findVehicle(seat)
+    if not seat or not seat:IsA('BasePart') then return nil end
+    local selected = nil
+    local node = seat.Parent
+    while node and node ~= workspace do
+        if node:IsA('Model') and node ~= player.Character then
+            local partCount, seats = 0, 0
+            for _, descendant in ipairs(node:GetDescendants()) do
+                if descendant:IsA('BasePart') then
+                    partCount = partCount + 1
+                end
+                if descendant:IsA('Seat') or descendant:IsA('VehicleSeat') then
+                    seats = seats + 1
+                end
+                if partCount > 320 or seats > 8 then break end
+            end
+            local distance = (node:GetPivot().Position - seat.Position).Magnitude
+            if partCount >= 6 and partCount <= 320
+                and seats >= 1 and seats <= 8 and distance < 70 then
+                -- Escoger el chasis completo, nunca un modelo del mapa.
+                selected = node
+            end
+        end
+        node = node.Parent
+    end
+    return selected
+end
+
+-- El V17 habia instalado un hook de crashed_car. Si sigue instalado en
+-- esta misma sesion, dejarlo DESACTIVADO: V18 no bloquea llamadas al servidor.
+local priorCrashState = environment.MONTANA_JOYSTICK_CRASH_GUARD_STATE
+if type(priorCrashState) == 'table' then
+    priorCrashState.enabled = false
+    priorCrashState.vehicle = nil
+    priorCrashState.seat = nil
+end
+-- La version V38 dejo un hook compartido en getgenv(). Apagarlo incluso
+-- si el usuario ejecuta V39 en la misma sesion de Roblox.
+local oldV38CrashBlock = environment.MONTANA_V38_CRASH_BLOCK_STATE
+if type(oldV38CrashBlock) == 'table' then
+    oldV38CrashBlock.enabled = false
+    oldV38CrashBlock.vehicle = nil
+    oldV38CrashBlock.seat = nil
+end
+
+-- WORLD PASS. Se cambian las colisiones del ENTORNO cercano, NO las ruedas
+-- o el chasis: asi el auto mantiene contacto con carreteras y suelo real.
+-- Se protege Terrain (no se modifica) y se identifican pisos/rampas de mapa.
+local WORLD_PASS_RADIUS = 70 -- adelantar obstaculos sin escanear todo el mapa
+local WORLD_PASS_FORWARD = 24
+local WORLD_PASS_SCAN_INTERVAL = 0.10
+local floorNameWords = {
+    'floor', 'ground', 'baseplate', 'terrain', 'road', 'street', 'sidewalk',
+    'pavement', 'asphalt', 'highway', 'highway', 'intersection', 'bridge',
+    'driveway', 'pathway', 'walkway', 'platform', 'ramp', 'slope', 'stairs',
+    'foundation', 'piso', 'suelo', 'calle', 'banqueta', 'carretera', 'acera',
+    'grass', 'grassland', 'sand', 'dirt', 'earth', 'landscape',
+    'beach','shore','coast','boardwalk','playa','arena',
+}
+local nonFloorWords = {
+    'roof', 'ceiling', 'techo', 'wall', 'pared', 'door', 'puerta', 'glass',
+    'window', 'ventana', 'fence', 'reja', 'gate', 'porton', 'tree', 'arbol',
+    'foliage', 'leaf', 'leaves', 'branch', 'canopy', 'sign', 'billboard',
+}
+local worldPassParams = OverlapParams.new()
+worldPassParams.FilterType = Enum.RaycastFilterType.Exclude
+worldPassParams.MaxParts = 0
+-- Roblox omite de las consultas normales una pared invisible que tenga
+-- CanQuery=false; esta segunda pasada la descubre mientras CanCollide=true.
+local invisibleWallParams = OverlapParams.new()
+invisibleWallParams.FilterType = Enum.RaycastFilterType.Exclude
+invisibleWallParams.RespectCanCollide = true
+invisibleWallParams.MaxParts = 0
+local floorRayParams = RaycastParams.new()
+floorRayParams.FilterType = Enum.RaycastFilterType.Exclude
+floorRayParams.RespectCanCollide = false
+floorRayParams.IgnoreWater = true
+-- El hover ignora las piezas con CanCollide=false (World Pass), para no
+-- confundirse con paredes o techos invisibles mientras busca el piso.
+local hoverRayParams = RaycastParams.new()
+hoverRayParams.FilterType = Enum.RaycastFilterType.Exclude
+hoverRayParams.RespectCanCollide = false -- V85.58: leer tambien carreteras que existen visualmente sin colision
+hoverRayParams.IgnoreWater = true
+
+local function containsWord(name, words)
+    for _, word in ipairs(words) do
+        if string.find(name, word, 1, true) then return true end
+    end
+    return false
+end
+
+-- Exclusion prioritaria de mobiliario y elementos elevados. Aplicar tambien
+-- a ancestros: mesas suelen ser Part anonimos dentro de un Model "Table".
+local obstacleModelWords = {
+    'table', 'mesa', 'chair', 'silla', 'sofa', 'couch', 'bench', 'banco',
+    'counter', 'mostrador', 'desk', 'escritorio', 'shelf', 'estante',
+    'furniture', 'mueble', 'cabinet', 'gabinete', 'door', 'puerta',
+    'wall', 'pared', 'fence', 'valla', 'reja', 'barrier', 'barrera',
+    'roof', 'techo', 'ceiling', 'window', 'ventana', 'gate', 'porton',
+    'invisible', 'blocker', 'hitbox', 'collider', 'collision',
+    'building', 'edificio', 'house', 'casa', 'shop', 'tienda',
+    'tree', 'arbol', 'prop', 'decor',
+}
+
+-- FIX V85.57: este bloque se compila con loadstring en un ambiente SEPARADO.
+-- El estado 'S' del hub principal no existe aqui. Conservar la proteccion
+-- de losa de playa con una funcion LOCAL en vez de escribir S.funcion.
+local function isRoadSupportPatch(part,roadY)
+    if not part or not part:IsA('BasePart') then return false end
+    if not part.Anchored then return false end
+    if type(roadY)~='number' then return false end
+    local up=part.CFrame.UpVector:Dot(Vector3.yAxis)
+    if up<.69 then return false end
+    local size=part.Size
+    if size.X<3 or size.Z<3 then return false end
+    if size.Y>math.max(5,math.min(size.X,size.Z)*.55) then return false end
+    local top=part.Position.Y+size.Y*.5*math.abs(up)
+    return math.abs(top-roadY)<=2.15
+end
+
+local hoverFurnitureWords={'table','mesa','chair','silla','sofa',
+    'couch','bench','counter','desk','shelf','cabinet',
+    'furniture','mueble','tv','television','decor','prop'}
+local function isMapFloor(part)
+    if not part or not part:IsA('BasePart') then return false end
+    local name=string.lower(part.Name)
+    if containsWord(name, nonFloorWords) then return false end
+    local up=part.CFrame.UpVector:Dot(Vector3.yAxis)
+    if up<.58 then return false end
+    local sz=part.Size
+    -- Comprobar parentesco ANTES de interpretar una losa plana como piso.
+    -- Una azotea grande dentro de House o una mesa puede parecer carretera.
+    local n=part.Parent
+    for _=1,4 do
+        if not n or n==workspace then break end
+        local nm=tostring(n.Name):lower()
+        if containsWord(nm,nonFloorWords)
+            or containsWord(nm,hoverFurnitureWords) then
+            return false
+        end
+        n=n.Parent
+    end
+    -- Nivel de calle independiente del techo. Si ya hay una referencia de
+    -- altura, nunca trepar hacia superficies varios studs mas altas.
+    local base=hoverFilteredGround
+    if not base and carRoot and carRoot.Parent then
+        base=carRoot.Position.Y-math.max(1.5,hoverInitialClearance or 2.5)
+    end
+    local top=part.Position.Y+sz.Y*.5*math.abs(up)
+    if base and (top-base>2.6 or top-base< -8) then return false end
+    if sz.Y>math.max(5,math.min(sz.X,sz.Z)*.55) then return false end
+    if containsWord(name,floorNameWords) then return true end
+    if isRoadSupportPatch(part,base) then return true end
+    return up>=.70 and math.min(sz.X,sz.Z)>=3.2
+end
+
+-- La proteccion del piso segmentado ya se evalua con el helper local
+-- isRoadSupportPatch; no escribe propiedades en S (que no existe aqui).
+
+-- Buscar la superficie real bajo el auto sin tocar Terrain ni colisiones.
+-- Solo usar el piso que mantiene CanCollide=true, no objetos fantasma.
+local function readGroundHeight()
+    if not carRoot or not carRoot.Parent or not carSeat or not carModel then return nil end
+    local excluded = {carModel}
+    local vehicles=workspace:FindFirstChild('Vehicles')
+    if vehicles then table.insert(excluded,vehicles) end
+    if player.Character then table.insert(excluded, player.Character) end
+    if cameraProxy then table.insert(excluded, cameraProxy) end
+    hoverRayParams.FilterDescendantsInstances = excluded
+    local f=carSeat.CFrame.LookVector
+    local r=carSeat.CFrame.RightVector
+    local forward=Vector3.new(f.X,0,f.Z)
+    local right=Vector3.new(r.X,0,r.Z)
+    if forward.Magnitude<.01 or right.Magnitude<.01 then return nil end
+    forward,right=forward.Unit,right.Unit
+    local pos=carRoot.Position
+    local velocity=carRoot.AssemblyLinearVelocity
+    local speed=Vector3.new(velocity.X,0,velocity.Z).Magnitude
+    local fw,side=forward*hoverProbeLength,right*hoverProbeWidth
+    -- Cinco sondas bajo ruedas y UNA anticipada hacia la montana.
+    -- Un piso sin CanCollide se interpreta como soporte virtual sin
+    -- modificar las colisiones del mapa ni teletransportar el coche.
+    local lead=math.clamp(speed*.14, 3, 17)
+    local origins={
+        pos,
+        pos+fw+side, pos+fw-side,
+        pos-fw+side, pos-fw-side,
+        pos+forward*(hoverProbeLength+lead),
+    }
+    local readings={}
+    local advanceY=nil
+    for i,origin in ipairs(origins) do
+        -- Empezar POR ENCIMA del coche: ve rampas que suben enfrente.
+        local hit=workspace:Raycast(origin+Vector3.new(0,17,0),
+            Vector3.new(0,-40,0),hoverRayParams)
+        if hit and hit.Normal.Y>=.55 and hit.Position.Y<=pos.Y+14 then
+            local object=hit.Instance
+            if object==workspace.Terrain or (object and object:IsA('BasePart')
+                    and isMapFloor(object)) then
+                local gap=pos.Y-hit.Position.Y
+                if gap>=-14 and gap<=22 then
+                    table.insert(readings,hit.Position.Y)
+                    if i==#origins then advanceY=hit.Position.Y end
+                end
+            end
+        end
+    end
+    if #readings==0 then return nil end
+    table.sort(readings)
+    local middle=readings[math.ceil(#readings/2)]
+    local top=readings[#readings]
+    -- Subir la cuesta progresivamente ANTES de golpearla. Limitar
+    -- la lectura avanzada para no intentar trepar paredes/techos.
+    local climb=math.clamp(top-middle,0,9)
+    local proposed=middle+math.min(climb*.42,4.3)
+    if advanceY and advanceY>middle then
+        proposed=math.max(proposed,middle+math.min((advanceY-middle)*.73,7))
+    end
+    return proposed,climb
+end
+
+-- Los autos con HingeConstraint/SpringConstraint pueden tener ruedas como
+-- assemblies independientes del chasis. Un VectorForce en el chasis solo
+-- levanta esa assembly; añadir a las otras la MISMA aceleracion vertical,
+-- multiplicada por su masa, mantiene todas las piezas en la elevacion.
+local function clearHoverAssemblies()
+    for root, controls in pairs(hoverAssemblyForces) do
+        if controls.force then pcall(function() controls.force:Destroy() end) end
+        if controls.attachment then pcall(function() controls.attachment:Destroy() end) end
+        hoverAssemblyForces[root] = nil
+    end
+end
+
+local function syncHoverAssemblies()
+    if not carModel or not carModel.Parent or not carRoot then return end
+    local roots = {}
+    for _, part in ipairs(carModel:GetDescendants()) do
+        if part:IsA('BasePart') and not part.Anchored then
+            local root = part.AssemblyRootPart or part
+            if root ~= carRoot and root.Parent and root:IsDescendantOf(carModel)
+                and not root.Anchored then
+                roots[root] = true
+            end
+        end
+    end
+    for root, controls in pairs(hoverAssemblyForces) do
+        if not roots[root] or not root.Parent then
+            if controls.force then pcall(function() controls.force:Destroy() end) end
+            if controls.attachment then pcall(function() controls.attachment:Destroy() end) end
+            hoverAssemblyForces[root] = nil
+        end
+    end
+    for root in pairs(roots) do
+        if not hoverAssemblyForces[root] then
+            local attachment = Instance.new('Attachment')
+            attachment.Name = 'MONTANA_V40_ASSEMBLY_HOVER'
+            attachment.Parent = root
+            local force = Instance.new('VectorForce')
+            force.Name = 'MONTANA_V40_WHEELS_AND_BODY_FORCE'
+            force.Attachment0 = attachment
+            force.RelativeTo = Enum.ActuatorRelativeTo.World
+            force.ApplyAtCenterOfMass = true
+            force.Force = Vector3.zero
+            force.Parent = root
+            hoverAssemblyForces[root] = {attachment=attachment, force=force}
+        end
+    end
+    hoverLastAssemblySync = os.clock()
+end
+
+local function setAllHoverForces(acceleration)
+    if hoverForce and hoverForce.Parent and carRoot and carRoot.Parent then
+        hoverForce.Force = Vector3.new(0, math.max(1, carRoot.AssemblyMass) * acceleration, 0)
+    end
+    for root, controls in pairs(hoverAssemblyForces) do
+        if root.Parent and controls.force and controls.force.Parent then
+            controls.force.Force = Vector3.new(0,
+                math.max(0.1, root.AssemblyMass) * acceleration, 0)
+        end
+    end
+end
+
+-- No teletransportar el auto. Una fuerza vertical amortiguada contrarresta
+-- gravedad muy cerca de la altura normal de las ruedas; no introduce saltos.
+local function removeHover()
+    clearHoverAssemblies()
+    if hoverForce then
+        pcall(function() hoverForce.Force = Vector3.zero; hoverForce:Destroy() end)
+        hoverForce = nil
+    end
+    if hoverAttachment then
+        pcall(function() hoverAttachment:Destroy() end)
+        hoverAttachment = nil
+    end
+    hoverInitialClearance = nil
+    hoverFilteredGround = nil
+    hoverEnteredAt = 0
+    hoverAccum = 0
+    hoverLastGroundAt = 0
+    hoverSmoothedAcceleration = 0
+    hoverSmoothedSlopeExtra = 0
+    hoverSmoothedSliderHeight = hoverExtraClearance
+end
+
+local function createHover()
+    removeHover()
+    if not carRoot or carRoot.Anchored then return end
+    hoverAttachment = Instance.new('Attachment')
+    hoverAttachment.Name = 'MONTANA_V19_HOVER_POINT'
+    hoverAttachment.Parent = carRoot
+    hoverForce = Instance.new('VectorForce')
+    hoverForce.Name = 'MONTANA_V19_HOVER_MINIMAL_DAMPED'
+    hoverForce.Attachment0 = hoverAttachment
+    hoverForce.RelativeTo = Enum.ActuatorRelativeTo.World
+    hoverForce.ApplyAtCenterOfMass = true -- evita provocar vuelcos al levantar
+    hoverForce.Force = Vector3.zero
+    hoverForce.Parent = carRoot
+    hoverSmoothedAcceleration = 0
+    hoverSmoothedSlopeExtra = 0
+    hoverSmoothedSliderHeight = hoverExtraClearance
+    -- Medir el ancho/largo una sola vez para colocar las sondas bajo ruedas.
+    -- Si el modelo incluye adornos grandes, limitar la distancia de lectura.
+    local ok, _, bounds = pcall(function() return carModel:GetBoundingBox() end)
+    if ok and bounds then
+        hoverProbeWidth = math.clamp(bounds.X * 0.33, 1.6, 3.5)
+        hoverProbeLength = math.clamp(bounds.Z * 0.34, 2.4, 5.2)
+    else
+        hoverProbeWidth, hoverProbeLength = 2.2, 3.5
+    end
+    hoverEnteredAt = os.clock()
+    syncHoverAssemblies() -- detecta ruedas separadas al entrar al coche
+end
+
+local function updateHover(dt)
+    if not hoverForce or not hoverForce.Parent or not carRoot or not carRoot.Parent
+        or carRoot.Anchored or not carSeat then return end
+    hoverAccum = hoverAccum + math.clamp(dt or 0, 0, 0.1)
+    if hoverAccum < HOVER_UPDATE_INTERVAL then return end
+    local step = hoverAccum
+    hoverAccum = 0
+    -- Apply the CAR slider in the existing hover update (no extra loop).
+    hoverExtraClearance = math.clamp(
+        tonumber(environment.MONTANA_STICK_HOVER_HEIGHT) or HOVER_DEFAULT_CLEARANCE,
+        HOVER_MIN_CLEARANCE, HOVER_MAX_CLEARANCE)
+    -- V85.105: la composicion de las llantas no cambia cada segundo.
+    -- Reagrupar todas las piezas del auto puede producir un mini tiron,
+    -- especialmente al recibir nuevas instancias por streaming.
+    local v=carRoot.AssemblyLinearVelocity
+    local fast=Vector3.new(v.X,0,v.Z).Magnitude>95
+    if os.clock() - hoverLastAssemblySync >= (fast and 1.85 or 1.0) then
+        syncHoverAssemblies() -- ruedas nuevas/recuperadas de la suspension
+    end
+    if os.clock() - hoverEnteredAt < HOVER_SEAT_SETTLE_SECONDS then
+        setAllHoverForces(0)
+        return
+    end
+    local groundY, groundSpread = readGroundHeight()
+    local overGap=not groundY
+    if overGap then
+        -- V85.58: si la calle no tiene colision, termina, o hay un hoyo,
+        -- mantener el ULTIMO piso virtual conocido indefinidamente.
+        -- Nunca apagar la fuerza del hover ni reiniciar a 0 por no ver calle.
+        -- Si entro al auto sobre un piso invisible, fijar la altitud de
+        -- entrada hasta reconocer una superficie de mapa valida.
+        if hoverFilteredGround then
+            groundY=hoverFilteredGround
+        else
+            -- Tras Snap conservar la separacion calibrada anteriormente.
+            if not hoverInitialClearance then hoverInitialClearance=0 end
+            hoverFilteredGround=carRoot.Position.Y-hoverInitialClearance-hoverExtraClearance
+            groundY=hoverFilteredGround
+        end
+        groundSpread=0
+    else
+        hoverLastGroundAt=os.clock()
+    end
+    local velocityY = carRoot.AssemblyLinearVelocity.Y
+    -- Despues de Snap/TP se pierde la lectura porque el coche estaba bajo
+    -- la calle. Reanudar el filtro SIN volver a medir la altura de rodaje:
+    -- esa altura base se calibro antes de bajar, y permanece guardada.
+    if not hoverFilteredGround then hoverFilteredGround = groundY end
+    if not hoverInitialClearance then
+        -- Medir la altura natural apoyado. Esto no da un salto al entrar.
+        if math.abs(velocityY) > 5.5 then
+            setAllHoverForces(0)
+            return
+        end
+        hoverInitialClearance = carRoot.Position.Y - groundY
+        hoverFilteredGround = groundY
+    end
+    -- Un bordillo, una azotea o una colision fantasmal puede producir una
+    -- altura de raycast distinta de un fotograma a otro. No perseguirla
+    -- con una fuerza vertical capaz de golpear las llantas contra el mapa.
+    local groundChange = groundY - hoverFilteredGround
+    -- A velocidad alta se acerca el suelo antes de que lo toquen las
+    -- ruedas, pero limitando el ajuste para que no rebote en cada bache.
+    local v = carRoot.AssemblyLinearVelocity
+    local planarSpeed = Vector3.new(v.X, 0, v.Z).Magnitude
+    local followRate = overGap and 0 or math.clamp(12+planarSpeed*.38,16,66)
+    if math.abs(groundChange) > HOVER_GROUND_STEP_LIMIT then
+        hoverFilteredGround = hoverFilteredGround + math.clamp(
+            groundChange, -step * math.min(followRate,18), step * followRate)
+    else
+        hoverFilteredGround = hoverFilteredGround
+            + groundChange * math.clamp(step * 10, 0, 1)
+    end
+    local extraOnSlope = math.min(math.max(groundSpread or 0, 0) * 0.28,
+        HOVER_MAX_SLOPE_EXTRA)
+    hoverSmoothedSlopeExtra = hoverSmoothedSlopeExtra
+        + (extraOnSlope - hoverSmoothedSlopeExtra)
+            * math.clamp(step * HOVER_SLOPE_BLEND, 0, 1)
+    -- El slider ya no queda atrapado por el viejo clamp de +/-0.65 studs.
+    -- Suavizar el cambio objetivo; la fuerza levanta la masa completa del
+    -- ensamble del chasis, no solo una pieza ni el avatar.
+    hoverSmoothedSliderHeight = hoverSmoothedSliderHeight
+        + (hoverExtraClearance - hoverSmoothedSliderHeight)
+            * math.clamp(step * HOVER_SLIDER_SMOOTHING, 0, 1)
+    local goalY = hoverFilteredGround + hoverInitialClearance
+        + hoverSmoothedSliderHeight + hoverSmoothedSlopeExtra
+    local heightError = math.clamp(goalY - carRoot.Position.Y,
+        -12, 22) -- recupera altura si hubo bajada durante un hoyo largo
+    local mass = math.max(1, carRoot.AssemblyMass)
+    local gravity = workspace.Gravity
+    local indoor=type(environment.MONTANA_HUB_WHEEL_IN_INTERIOR)=='function'
+        and environment.MONTANA_HUB_WHEEL_IN_INTERIOR(carRoot)
+    local requested = math.clamp(gravity + (indoor and 48 or HOVER_SPRING) * heightError
+        - (indoor and 52 or HOVER_DAMPING) * velocityY,
+        math.max(0, gravity - HOVER_DOWN_ACCEL_LIMIT),
+        gravity + (indoor and 65 or HOVER_UP_ACCEL_LIMIT))
+    if indoor and velocityY>10 then
+        requested=math.min(requested,gravity*.35)
+        hoverSmoothedAcceleration=math.min(hoverSmoothedAcceleration,gravity)
+    end
+    -- Sin teletransporte: el vector vertical ajusta la elevacion a la
+    -- altura del slider y amortigua caidas/rebotes en terreno irregular.
+    hoverSmoothedAcceleration = hoverSmoothedAcceleration
+        + (requested - hoverSmoothedAcceleration)
+            * math.clamp(step * HOVER_FORCE_RESPONSE, 0, 1)
+    -- Misma aceleracion para carroceria Y assemblies de llantas.
+    setAllHoverForces(hoverSmoothedAcceleration)
+end
+
+-- Puntos de soporte: si un collider horizontal esta realmente debajo de las
+-- ruedas, protegerlo incluso si su nombre es generico (Part/MeshPart/etc.).
+local function detectSupportParts()
+    local protected = {}
+    if not carRoot or not carRoot.Parent or not carSeat then return protected end
+    local base = carSeat.CFrame
+    local px = math.clamp(carSeat.Size.X * 1.6, 1.5, 4)
+    local pz = math.clamp(carSeat.Size.Z * 2.2, 2, 6)
+    local points = {
+        Vector3.new(0, 0, 0),
+        Vector3.new(px, 0, pz), Vector3.new(-px, 0, pz),
+        Vector3.new(px, 0, -pz), Vector3.new(-px, 0, -pz),
+    }
+    local excludes = {carModel}
+    if player.Character then table.insert(excludes, player.Character) end
+    if cameraProxy then table.insert(excludes, cameraProxy) end
+    floorRayParams.FilterDescendantsInstances = excludes
+    for _, point in ipairs(points) do
+        local origin = base:PointToWorldSpace(point) + Vector3.new(0, 3, 0)
+        local result = workspace:Raycast(origin, Vector3.new(0, -13, 0), floorRayParams)
+        if result and result.Instance and result.Normal.Y >= 0.64
+            and carRoot and result.Position.Y <= carRoot.Position.Y + 1.0
+            and (carRoot.Position.Y - result.Position.Y) <= 14 then
+            -- La superficie realmente debajo de las llantas se conserva
+            -- aunque se llame 'Part', sea MeshPart o este dentro de Building.
+            -- Se protege por raycast FISICO, no solo por nombre del modelo.
+            local part=result.Instance
+            if part == workspace.Terrain or (part:IsA('BasePart') and part.CanCollide) then
+                protected[part]=true
+            end
+        end
+    end
+    return protected
+end
+
+local function restoreCollisionGuard()
+    for part, wasCollidable in pairs(originalCollisions) do
+        if part and part.Parent then
+            pcall(function() part.CanCollide = wasCollidable end)
+        end
+        originalCollisions[part] = nil
+    end
+end
+
+local function applyCollisionGuard()
+    if not guardEnabled or not carModel or not carModel.Parent or not carRoot
+        or not carRoot.Parent or not carSeat then return end
+
+    -- Escaneo dinamico alrededor del auto, con margen por delante para que
+    -- paredes/objetos ya esten sin colision antes de tocarlos a velocidad.
+    local look = carSeat.CFrame.LookVector
+    local horizontal = Vector3.new(look.X, 0, look.Z)
+    local ahead = horizontal.Magnitude > 0.01 and horizontal.Unit * WORLD_PASS_FORWARD or Vector3.zero
+    local scanCenter = carRoot.Position + ahead
+    local excludes = {carModel}
+    if player.Character then table.insert(excludes, player.Character) end
+    if cameraProxy then table.insert(excludes, cameraProxy) end
+    worldPassParams.FilterDescendantsInstances = excludes
+    invisibleWallParams.FilterDescendantsInstances = excludes
+    local ok, nearby = pcall(function()
+        return workspace:GetPartBoundsInRadius(scanCenter, WORLD_PASS_RADIUS, worldPassParams)
+    end)
+    if not ok or not nearby then return end
+    local okHidden, hidden = pcall(function()
+        return workspace:GetPartBoundsInRadius(scanCenter,
+            WORLD_PASS_RADIUS, invisibleWallParams)
+    end)
+    if okHidden and hidden then
+        for _, part in ipairs(hidden) do
+            -- CanQuery=false + CanCollide=true tambien son paredes reales.
+            if not part.CanQuery then table.insert(nearby, part) end
+        end
+    end
+
+    local support = detectSupportParts()
+    if next(support)==nil then
+        -- Failsafe: sin calle/piso fisico verificado, apagar inmediatamente
+        -- las colisiones fantasma para no mandar el auto al vacio.
+        restoreCollisionGuard()
+        return
+    end
+    local current = {}
+    for _, part in ipairs(nearby) do
+        if part:IsA('BasePart') and part.Parent and part ~= carRoot
+            and not part:IsDescendantOf(carModel)
+            and (phaseOps.isForeignVehiclePart(part)
+                or (not support[part] and not isMapFloor(part))) then
+            current[part] = true
+            -- CanCollide cambia solo para ESTE cliente; no elimina modelos.
+            if part.CanCollide then
+                if originalCollisions[part] == nil then
+                    originalCollisions[part] = true
+                end
+                pcall(function() part.CanCollide = false end)
+            end
+        end
+    end
+    -- Cuando un muro invisible tiene CanQuery=false, deja de aparecer en
+    -- el sondeo solido DESPUES de apagarle CanCollide. Conservarlo durante
+    -- el cruce si su caja sigue intersectando el radio de deteccion.
+    for part in pairs(originalCollisions) do
+        if part and part.Parent and not current[part] and not part.CanQuery
+            and not support[part] and not isMapFloor(part) then
+            local localPoint = part.CFrame:PointToObjectSpace(scanCenter)
+            local half = part.Size * .5
+            local closest = Vector3.new(
+                math.clamp(localPoint.X, -half.X, half.X),
+                math.clamp(localPoint.Y, -half.Y, half.Y),
+                math.clamp(localPoint.Z, -half.Z, half.Z))
+            if (localPoint - closest).Magnitude <= WORLD_PASS_RADIUS + 5 then
+                current[part] = true
+            end
+        end
+    end
+    -- Mantener pisos utilizables y restaurar colisiones lejos del auto.
+    for part, original in pairs(originalCollisions) do
+        if not current[part] or not part or not part.Parent then
+            if part and part.Parent then
+                pcall(function() part.CanCollide = original end)
+            end
+            originalCollisions[part] = nil
+        end
+    end
+end
+
+-- PHASE+: otra capa local para coches ajenos y colliders de edificios.
+do -- separar variables para no superar el maximo de 200 locals de Lua
+-- PHASE+ tambien inicia OFF: el primer frame en VehicleSeat no debe
+-- modificar la colision del suelo ni crear cientos de constraints.
+local phasePlusEnabled = false
+local phasePartOriginals = {}
+local phasePairConstraints = {}
+local phaseCandidateOwn = {}
+-- CanCollide local de objetos cercanos + NoCollisionConstraint de pares.
+-- Los NoCollisionConstraint solo afectan la fisica donde se simulen;
+-- NO se ejecuta ningun remoto ni se modifica la vida del servidor.
+local PHASE_NEAR_RADIUS = 52 -- casas, autos y vallas antes de tocarlos
+local PHASE_SCAN_INTERVAL = 0.12
+local PHASE_MAX_OWN_PARTS = 14 -- limitar cargas de iOS al crear constraints
+local PHASE_MAX_EXTERNAL_PARTS = 90 -- antes 24: faltaban muchas partes de casas
+local PHASE_MAX_CONSTRAINTS = 420
+phaseOps.accum = 0
+
+local function isForeignVehiclePart(part)
+    if not part or not part:IsA('BasePart') or not part.Parent then return false end
+    if carModel and part:IsDescendantOf(carModel) then return false end
+    local folder = workspace:FindFirstChild('Vehicles')
+    if folder then return part:IsDescendantOf(folder) end
+    -- Cobertura para mapas con vehiculos fuera de workspace.Vehicles:
+    -- encontrar un modelo cercano con un asiento de conduccion.
+    local node = part.Parent
+    for _ = 1, 4 do
+        if not node or node == workspace then break end
+        if node:IsA('Model') then
+            local hasSeat = node:FindFirstChildWhichIsA('VehicleSeat', true)
+            if hasSeat and (not carModel or not node:IsDescendantOf(carModel)) then
+                return true
+            end
+        end
+        node = node.Parent
+    end
+    return false
+end
+
+local function clearPhasePairs()
+    for own, matches in pairs(phasePairConstraints) do
+        for target, constraint in pairs(matches) do
+            if constraint then pcall(function() constraint:Destroy() end) end
+            matches[target] = nil
+        end
+        phasePairConstraints[own] = nil
+    end
+    phasePairCount = 0
+end
+
+local function restorePhasePlus()
+    clearPhasePairs()
+    for part, original in pairs(phasePartOriginals) do
+        if part and part.Parent then pcall(function() part.CanCollide = original end) end
+        phasePartOriginals[part] = nil
+    end
+end
+
+local function refreshPhaseOwnParts()
+    phaseCandidateOwn = {}
+    if not carModel or not carRoot then return end
+    local options = {}
+    for _, part in ipairs(carModel:GetDescendants()) do
+        if part:IsA('BasePart') and not part.Anchored
+            and (part.CanCollide or part == carSeat or part == carRoot) then
+            local distance = (part.Position - carRoot.Position).Magnitude
+            local name = string.lower(part.Name)
+            local importance = (string.find(name, 'collider', 1, true)
+                or string.find(name, 'hitbox', 1, true)) and -8 or 0
+            table.insert(options, {part=part, rank=distance+importance})
+        end
+    end
+    table.sort(options, function(a,b) return a.rank < b.rank end)
+    for i = 1, math.min(#options, PHASE_MAX_OWN_PARTS) do
+        table.insert(phaseCandidateOwn, options[i].part)
+    end
+end
+
+local function scanPhasePlus()
+    if not phasePlusEnabled or not carRoot or not carRoot.Parent
+        or not carModel or not carModel.Parent then return end
+    if #phaseCandidateOwn == 0 then refreshPhaseOwnParts() end
+    if #phaseCandidateOwn == 0 then return end
+
+    local excludes = {carModel}
+    if player.Character then table.insert(excludes, player.Character) end
+    if cameraProxy then table.insert(excludes, cameraProxy) end
+    worldPassParams.FilterDescendantsInstances = excludes
+    invisibleWallParams.FilterDescendantsInstances = excludes
+    local ok, nearby = pcall(function()
+        return workspace:GetPartBoundsInRadius(carRoot.Position,
+            PHASE_NEAR_RADIUS, worldPassParams)
+    end)
+    if not ok or not nearby then return end
+    -- Segunda pasada solo para invisibles que no participan en CanQuery.
+    local okHidden, hidden = pcall(function()
+        return workspace:GetPartBoundsInRadius(carRoot.Position,
+            PHASE_NEAR_RADIUS, invisibleWallParams)
+    end)
+    if okHidden and hidden then
+        for _, part in ipairs(hidden) do
+            if not part.CanQuery then table.insert(nearby, part) end
+        end
+    end
+
+    local support = detectSupportParts()
+    if next(support)==nil then
+        restorePhasePlus()
+        return
+    end
+    local options = {}
+    for _, part in ipairs(nearby) do
+        if part:IsA('BasePart') and part.Parent
+            and not part:IsDescendantOf(carModel)
+            and not (player.Character and part:IsDescendantOf(player.Character)) then
+            local foreign = isForeignVehiclePart(part)
+            local floor = not foreign and (support[part] or isMapFloor(part))
+            -- Evitar atravesar caminos aunque estos sean piezas de modelo.
+            if not floor then
+                local dist = (part.Position - carRoot.Position).Magnitude
+                -- Los carros ajenos tienen prioridad, incluso si la capota
+                -- es horizontal (antes se confundia con una pieza de piso).
+                local score = dist - (foreign and 30 or 0)
+                table.insert(options, {part=part, score=score, foreign=foreign})
+            end
+        end
+    end
+    table.sort(options, function(a,b) return a.score < b.score end)
+
+    local desired = {} -- pares a mantener en esta lectura
+    local checked = 0
+    for _, info in ipairs(options) do
+        if checked >= PHASE_MAX_EXTERNAL_PARTS then break end
+        local part = info.part
+        if part.Parent then
+            checked = checked + 1
+            if part.CanCollide then
+                phasePartOriginals[part] = phasePartOriginals[part] or true
+                pcall(function() part.CanCollide = false end)
+            end
+            desired[part] = true
+        end
+    end
+
+    -- Mantener como maximo 400 constraints para evitar caidas de FPS.
+    -- Los pares se crean una vez; NO se rehacen cada fotograma.
+    local count = 0
+    for _, own in ipairs(phaseCandidateOwn) do
+        if own and own.Parent and own:IsDescendantOf(carModel) then
+            local matches = phasePairConstraints[own]
+            if not matches then matches={}; phasePairConstraints[own]=matches end
+            for part in pairs(desired) do
+                if count >= PHASE_MAX_CONSTRAINTS then break end
+                count = count + 1
+                if not matches[part] then
+                    local okPair, constraint = pcall(function()
+                        local n = Instance.new('NoCollisionConstraint')
+                        n.Name = 'MONTANA_V41_PHASE_PAIR'
+                        n.Part0 = own
+                        n.Part1 = part
+                        n.Parent = own
+                        return n
+                    end)
+                    if okPair and constraint then matches[part] = constraint end
+                end
+            end
+        end
+    end
+    -- Restaurar objetos/pairs lejanos para que no queden alterados.
+    for own, matches in pairs(phasePairConstraints) do
+        for part, constraint in pairs(matches) do
+            if not desired[part] or not part.Parent or not own.Parent then
+                pcall(function() constraint:Destroy() end)
+                matches[part] = nil
+            end
+        end
+        if not own.Parent then phasePairConstraints[own] = nil end
+    end
+    for part, original in pairs(phasePartOriginals) do
+        -- Evitar parpadeo en muros invisibles CanQuery=false que dejan de
+        -- aparecer despues de quitar CanCollide localmente.
+        if not desired[part] and part.Parent and not part.CanQuery
+            and not isMapFloor(part) then
+            local localPoint = part.CFrame:PointToObjectSpace(carRoot.Position)
+            local half = part.Size * .5
+            local closest = Vector3.new(
+                math.clamp(localPoint.X, -half.X, half.X),
+                math.clamp(localPoint.Y, -half.Y, half.Y),
+                math.clamp(localPoint.Z, -half.Z, half.Z))
+            if (localPoint - closest).Magnitude <= PHASE_NEAR_RADIUS + 3 then
+                desired[part] = true
+            end
+        end
+        if not desired[part] or not part.Parent then
+            if part.Parent then pcall(function() part.CanCollide = original end) end
+            phasePartOriginals[part] = nil
+        end
+    end
+end
+
+-- V85.4: PHASE+ no tiene control ni escaneo activo.
+-- Conservamos la restauracion como precaucion al salir del auto.
+
+phaseOps.isForeignVehiclePart = isForeignVehiclePart
+phaseOps.restorePhasePlus = restorePhasePlus
+phaseOps.refreshPhaseOwnParts = refreshPhaseOwnParts
+phaseOps.scanPhasePlus = scanPhasePlus
+phaseOps.clearOwnCache = function() phaseCandidateOwn = {} end
+phaseOps.interval = PHASE_SCAN_INTERVAL
+end -- fin de PHASE+
+
+-- V85.4: World Pass desactivado; no hay interruptor ni escaneo activo.
+
+-- Quitar fuerzas de traslacion/elevacion antes de abandonar el asiento.
+-- Evita que el coche quede acelerando o flotando al desactivar el script.
+local function clearMovementConstraints()
+    if antiDriftForce then
+        pcall(function() antiDriftForce.Enabled = false; antiDriftForce:Destroy() end)
+        antiDriftForce = nil
+    end
+    if moveMotor then
+        pcall(function() moveMotor.Enabled = false; moveMotor:Destroy() end)
+        moveMotor = nil
+    end
+    if moveAttachment then
+        pcall(function() moveAttachment:Destroy() end)
+        moveAttachment = nil
+    end
+end
+
+-- Quitar fuerzas cuando bajamos del auto o cambia el asiento.
+local function clearSteeringConstraint()
+    phaseOps.restorePhasePlus() -- limpiar constraints al salir o cambiar de auto
+    phaseOps.clearOwnCache()
+    restoreCollisionGuard()
+    clearMovementConstraints()
+    removeHover()
+    if levelGyro then
+        pcall(function() levelGyro.MaxTorque = Vector3.zero; levelGyro:Destroy() end)
+        levelGyro = nil
+    end
+    levelRootToSeat = nil
+    smoothedYawCommand = 0
+    turnMotorBaseTorque = 0
+    moveVelocityGoal = Vector3.zero
+    if angularMotor then
+        pcall(function()
+            angularMotor.Enabled = false
+            angularMotor:Destroy()
+        end)
+        angularMotor = nil
+    end
+    if alignmentAttachment then
+        pcall(function() alignmentAttachment:Destroy() end)
+        alignmentAttachment = nil
+    end
+    desiredAngleUnwrapped = 0
+    actualAngleUnwrapped = 0
+    turnSetpointUnwrapped = 0
+    lastDesiredRaw = nil
+    lastActualRaw = nil
+end
+
+local getSeatedPart
+
+-- CAMARA: NO utilizar Scriptable ni CFrame propios. El CameraModule de Roblox
+-- maneja giros, zoom, arrastre, pinch-to-zoom y orbitas como cuando vas a pie.
+-- El CameraSubject se vuelve una pieza INVISIBLE local que sigue al asiento.
+-- Al NO ser VehicleSeat ni Humanoid sentado, no activa la camara vehicular
+-- que gira automaticamente cuando rota el coche.
+local function cameraFocus()
+    if not carSeat or not carSeat.Parent then return nil end
+    return carSeat.Position + Vector3.new(0, 1.5, 0)
+end
+
+local function stopStableCamera()
+    if not cameraActive and not cameraProxy then return end
+    cameraActive = false
+    pcall(function() RunService:UnbindFromRenderStep(cameraRenderName) end)
+    local cam = workspace.CurrentCamera or cameraView
+    local oldProxy = cameraProxy
+    cameraProxy = nil
+    if cam and cam.Parent then
+        pcall(function()
+            -- Devolver la camara normal del avatar al bajarte o apagar el script.
+            if cam.CameraSubject == oldProxy then
+                local char = player.Character
+                local hum = char and char:FindFirstChildOfClass('Humanoid')
+                if hum then
+                    cam.CameraSubject = hum
+                elseif cameraOldSubject and cameraOldSubject.Parent then
+                    cam.CameraSubject = cameraOldSubject
+                end
+            end
+            if cam.CameraType == Enum.CameraType.Scriptable then
+                cam.CameraType = Enum.CameraType.Custom
+            elseif cameraOldType and cameraOldType ~= Enum.CameraType.Scriptable then
+                -- Mantener camara normal Custom, sin volver a forzar su angulo.
+                cam.CameraType = cameraOldType
+            end
+        end)
+    end
+    if oldProxy then pcall(function() oldProxy:Destroy() end) end
+    cameraView = nil
+    cameraOldType = nil
+    cameraOldSubject = nil
+end
+
+local function startStableCamera()
+    if cameraActive then return end
+    local cam = workspace.CurrentCamera
+    local focus = cameraFocus()
+    if not cam or not focus then return end
+
+    cameraView = cam
+    cameraOldType = cam.CameraType
+    cameraOldSubject = cam.CameraSubject
+
+    local part = Instance.new('Part')
+    part.Name = 'MONTANA_V8_CAMERA_SUBJECT_LOCAL'
+    part.Archivable = false
+    part.Size = Vector3.new(0.2, 0.2, 0.2)
+    part.Transparency = 1
+    part.Anchored = true
+    part.CanCollide = false
+    part.CanTouch = false
+    part.CanQuery = false
+    part.CastShadow = false
+    part.CFrame = CFrame.new(focus) -- SOLO posicion: no seguir orientacion del coche.
+    part.Parent = workspace
+    cameraProxy = part
+    cameraActive = true
+
+    -- Reactivar la CAMARA NATIVA para que el dedo derecho gire la vista
+    -- de forma normal. La camara usara la distancia/rotacion que ya tenias.
+    cam.CameraType = Enum.CameraType.Custom
+    if not (environment.MONTANA_TOUCH_VIEW and environment.MONTANA_TOUCH_VIEW.Parent
+        and environment.MONTANA_TOUCH_VIEW.Health > 0) then
+        cam.CameraSubject = part
+    end
+
+    -- Antes de la actualizacion de camara, seguir SOLO el desplazamiento.
+    -- No modificamos Camera.CFrame, Camera.Focus, FOV ni CameraOffset.
+    RunService:BindToRenderStep(cameraRenderName,
+        Enum.RenderPriority.Camera.Value - 1, function()
+        if not cameraActive then return end
+        local nowCam = workspace.CurrentCamera
+        local pos = cameraFocus()
+        if not nowCam or not pos or not carSeat or not ring.Visible
+            or getSeatedPart() ~= carSeat or not cameraProxy then
+            stopStableCamera()
+            return
+        end
+        cameraProxy.CFrame = CFrame.new(pos)
+        if cameraView ~= nowCam then cameraView = nowCam end
+        if nowCam.CameraType ~= Enum.CameraType.Custom then
+            nowCam.CameraType = Enum.CameraType.Custom
+        end
+        local view = environment.MONTANA_TOUCH_VIEW
+        local subject = (view and view.Parent and view.Health > 0) and view or cameraProxy
+        if nowCam.CameraSubject ~= subject then
+            nowCam.CameraSubject = subject
+        end
+    end)
+end
+
+local function clearVehicle()
+    nativeUI.restore() -- restauracion valida al bajar del coche
+    stopStableCamera()
+    clearSteeringConstraint()
+    carModel = nil
+    carSeat = nil
+    carRoot = nil
+    initialSeatForward = nil
+    desiredWorldForward = nil
+    gestureCameraForward = nil
+    hasSteered = false
+    dragging = false
+    dragInput = nil
+    dragStartPosition = nil
+    moveInputActive = false
+    steeringEdgeEngaged = false
+    lastPolledTouchX, lastPolledTouchY = nil, nil
+    desiredAngle = 0
+    ring.Visible = false
+    drawKnob()
+    wheelUI.resetVisual()
+end
+
+-- Solo crear el motor de MoveCar: sin elevacion ni fuerza vertical.
+local function createMovementConstraints()
+    if not carSeat or not carRoot or carRoot.Anchored or not carModel then return end
+    moveAttachment = Instance.new('Attachment')
+    moveAttachment.Name = 'MONTANA_MOVE_ATTACHMENT'
+    moveAttachment.Parent = carRoot
+
+    -- Solo controla X y Z: no cambia altura, pitch, roll ni camara.
+    moveMotor = Instance.new('LinearVelocity')
+    moveMotor.Name = 'MONTANA_MOVE_CAR_FRONT_ONLY'
+    moveMotor.Attachment0 = moveAttachment
+    moveMotor.RelativeTo = Enum.ActuatorRelativeTo.World
+    moveMotor.VelocityConstraintMode = Enum.VelocityConstraintMode.Vector
+    moveMotor.ForceLimitsEnabled = true
+    moveMotor.ForceLimitMode = Enum.ForceLimitMode.PerAxis
+    -- Limite fisico de aceleracion para no golpear al arrancar/frenar.
+    local maxForce = math.max(8000, carRoot.AssemblyMass * 780)
+    moveMotor.MaxAxesForce = Vector3.new(maxForce, 0, maxForce)
+    moveMotor.VectorVelocity = Vector3.zero
+    moveMotor.Enabled = false
+    moveMotor.Parent = carRoot
+
+    -- Frenado DEL DESLIZAMIENTO lateral, sin modificar instantaneamente
+    -- AssemblyLinearVelocity (eso provocaba golpes en versiones anteriores).
+    -- Usa el mismo attachment de MoveCar y aplica fuerza en el centro de masa.
+    antiDriftForce = Instance.new('VectorForce')
+    antiDriftForce.Name = 'MONTANA_V29_NO_SIDE_SLIDE'
+    antiDriftForce.Attachment0 = moveAttachment
+    antiDriftForce.RelativeTo = Enum.ActuatorRelativeTo.World
+    antiDriftForce.ApplyAtCenterOfMass = true
+    antiDriftForce.Force = Vector3.zero
+    antiDriftForce.Enabled = false
+    antiDriftForce.Parent = carRoot
+
+    -- Respetar la velocidad del carro si expone un MaxSpeed utilizable.
+    -- Modelos personalizados usan el valor de respaldo.
+    local detectedSpeed = MOVE_CAR_FALLBACK_SPEED
+    if carSeat:IsA('VehicleSeat') then
+        local ok, maxSpeed = pcall(function() return carSeat.MaxSpeed end)
+        if ok and type(maxSpeed) == 'number' and maxSpeed >= 22 and maxSpeed <= MOVE_CAR_MAX_SPEED then
+            detectedSpeed = maxSpeed
+        end
+    end
+    moveSpeed = math.clamp(detectedSpeed, 22, MOVE_CAR_MAX_SPEED)
+end
+
+-- Freno PROGRESIVO. No modificar AssemblyLinearVelocity de golpe:
+-- el reset instantaneo del V20 metia un latigazo al soltar a gran velocidad.
+local function brakeMoveCar()
+    -- Immediate zero target on release; bounded force, no teleport.
+    moveInputActive = false
+    moveVelocityGoal = Vector3.zero
+    if not wheelPausedBySnap() and moveMotor and moveMotor.Parent and carRoot and carRoot.Parent then
+        local f=math.max(8000,carRoot.AssemblyMass*1050)
+        moveMotor.MaxAxesForce=Vector3.new(f,0,f)
+        moveMotor.VectorVelocity=Vector3.zero
+        moveMotor.Enabled=true
+    end
+end
+
+-- Si cambia el angulo, seguir el frente REAL del asiento sin cambiar la altura.
+-- Si sueltas el dedo, disminuir velocidad en ~0.4 s en lugar de dar un golpe.
+local function updateMoveCar(dt)
+    if not moveMotor or not moveMotor.Parent or not carSeat or not carSeat.Parent
+        or not carRoot or not carRoot.Parent then return end
+    local step = math.clamp(dt or 0, 0, 0.06)
+    if step <= 0 then return end
+    local active = dragging and dragInput and ring.Visible and moveInputActive
+    if not active and not hasSteered then
+        moveMotor.Enabled = false
+        moveVelocityGoal = Vector3.zero
+        return
+    end
+
+    local velocity = carRoot.AssemblyLinearVelocity
+    local physical = Vector3.new(velocity.X, 0, velocity.Z)
+    local current = physical
+    local goal = Vector3.zero
+    local acceleration = MOVE_CAR_BRAKE_PER_SECOND
+
+    local force=math.max(8000,carRoot.AssemblyMass*(active and 780 or 1050))
+    moveMotor.MaxAxesForce=Vector3.new(force,0,force)
+    if active then
+        -- V85.17: Spin Car es SOLO un giro del chasis. El camino del joystick
+        -- se mantiene fijo en el mundo/camara, incluso mientras el carro da
+        -- vueltas. No usar LookVector del asiento en Spin: cambia cada frame.
+        local spinning = wheelSpinActive()
+        local look = spinning and (desiredWorldForward or initialSeatForward)
+            or carSeat.CFrame.LookVector
+        local flat = Vector3.new(look.X, 0, look.Z)
+        if flat.Magnitude > 0.02 then
+            local front = flat.Unit
+            local target = desiredWorldForward or initialSeatForward
+            local error = (not spinning and target)
+                and math.acos(math.clamp(front:Dot(target), -1, 1)) or 0
+            local curve = math.clamp(error / math.rad(105), 0, 1)
+            local speedFactor = spinning and 1 or
+                (1 - (1 - MOVE_CAR_TURN_MIN_SPEED) * curve)
+            -- Mismo control Drive Accel que se ve debajo de Joystick en Car.
+            -- No se usa el slider eliminado Joystick Speed ni porcentaje oculto.
+            acceleration = math.clamp(
+                tonumber(environment.MONTANA_HUB_WHEEL_DRIVE_ACCEL)
+                    or MOVE_CAR_ACCEL_PER_SECOND, 40, 200)
+            local selectedSpeed = math.clamp(
+                tonumber(environment.MONTANA_HUB_WHEEL_DRIVE_SPEED)
+                    or moveSpeed, 25, 180)
+            local targetForwardSpeed = selectedSpeed * speedFactor
+
+            -- El motor avanza segun el FRENTE ACTUAL del coche, no segun una
+            -- direccion diagonal vieja cuando giraste camara o joystick.
+            -- Mantener la rampa de aceleracion para evitar golpes al arrancar.
+            local forwardSpeed = current:Dot(front)
+            local speedDelta = math.clamp(targetForwardSpeed - forwardSpeed,
+                -acceleration * step, acceleration * step)
+            local nextForward = forwardSpeed + speedDelta
+
+            -- Dry steering: command no lateral velocity; the force limit
+            -- absorbs residual physical drift without a position jump.
+            goal = front * math.max(0,nextForward)
+        end
+    else
+        -- Brake on the very first release frame; keep vertical physics.
+        goal = Vector3.zero
+    end
+
+    goal = Vector3.new(goal.X, 0, goal.Z)
+    moveVelocityGoal = goal
+    moveMotor.VectorVelocity = goal
+    moveMotor.Enabled = true
+end
+
+-- Antiderrape fisico del ensamble: anula SOLO el movimiento a los lados.
+-- No altera la fuerza vertical, el hover, la orientacion ni la camara.
+local function updateAntiDrift(dt)
+    if not antiDriftForce or not antiDriftForce.Parent or not carRoot
+        or not carRoot.Parent or not carSeat or not carSeat.Parent then return end
+    local active = dragging and dragInput and moveInputActive and ring.Visible
+    if not active and (not moveMotor or not moveMotor.Enabled) then
+        antiDriftForce.Force = Vector3.zero
+        antiDriftForce.Enabled = false
+        return
+    end
+    local side = carSeat.CFrame.RightVector
+    local sideFlat = Vector3.new(side.X, 0, side.Z)
+    if sideFlat.Magnitude < 0.01 then return end
+    sideFlat = sideFlat.Unit
+    local velocity = carRoot.AssemblyLinearVelocity
+    local lateralSpeed = Vector3.new(velocity.X, 0, velocity.Z):Dot(sideFlat)
+    local acceleration = math.clamp(-lateralSpeed * ANTI_DRIFT_SIDE_DAMPING,
+        -ANTI_DRIFT_MAX_LATERAL_ACCEL, ANTI_DRIFT_MAX_LATERAL_ACCEL)
+    local targetForce = sideFlat * (acceleration * carRoot.AssemblyMass)
+    local mix = math.clamp((dt or 0) * ANTI_DRIFT_FORCE_RESPONSE, 0, 1)
+    antiDriftForce.Force = antiDriftForce.Force:Lerp(targetForce, mix)
+    antiDriftForce.Enabled = true
+end
+
+getSeatedPart = function()
+    local character = player.Character
+    local humanoid = character and character:FindFirstChildOfClass('Humanoid')
+    local seat = humanoid and humanoid.SeatPart
+    if not seat or not seat:IsDescendantOf(workspace) then return nil end
+    return seat
+end
+
+local function refreshVehicle()
+    local seat = getSeatedPart()
+    if not seat then
+        if carModel then clearVehicle() end
+        return
+    end
+    if seat == carSeat and carModel and carModel.Parent then
+        if not cameraActive then startStableCamera() end
+        return
+    end
+    local model = findVehicle(seat)
+    if not model then
+        if carModel then clearVehicle() end
+        return
+    end
+    carModel = model
+    carSeat = seat
+    clearSteeringConstraint()
+    -- La pieza fisica que pertenece al chasis. NO usamos la camara ni el jugador.
+    carRoot = seat.AssemblyRootPart or seat
+    if carRoot:IsDescendantOf(player.Character) then
+        carRoot = seat -- Al estar sentado, el asiento pertenece al conjunto fisico.
+    end
+    -- Un UNICO motor fisico para DIRECCION 360 + nivelacion constante.
+    -- V24 usaba AngularVelocity(Y) y BodyGyro(XZ) por separado: al girar
+    -- bruscamente podian acumular inercia y pelearse en la fisica.
+    -- AlignOrientation sigue un rumbo intermedio CON VUELTAS ACUMULADAS:
+    -- no elige un atajo al pasar de 180 o recorrer el circulo completo.
+    if not carRoot.Anchored then
+        levelRootToSeat = carRoot.CFrame:ToObjectSpace(seat.CFrame)
+        alignmentAttachment = Instance.new('Attachment')
+        alignmentAttachment.Name = 'MONTANA_V25_FULL_DIRECTION_ATTACHMENT'
+        alignmentAttachment.Parent = carRoot
+
+        angularMotor = Instance.new('AlignOrientation')
+        angularMotor.Name = 'MONTANA_V25_FULL_360_AND_UPRIGHT'
+        angularMotor.Mode = Enum.OrientationAlignmentMode.OneAttachment
+        angularMotor.AlignType = Enum.AlignType.AllAxes
+        angularMotor.Attachment0 = alignmentAttachment
+        angularMotor.RigidityEnabled = false
+        angularMotor.Responsiveness = TURN_FIXED_RESPONSIVENESS
+        angularMotor.MaxAngularVelocity = TURN_FIXED_MAX_ANGULAR_VELOCITY
+        -- Torque por masa para mover todo el chasis incluso tras un rebote.
+        angularMotor.MaxTorque = math.clamp(carRoot.AssemblyMass * 110000,
+            1500000, 145000000)
+        angularMotor.CFrame = carRoot.CFrame -- evitar sacudida al sentarse
+        angularMotor.Enabled = true
+        angularMotor.Parent = carRoot
+    else
+        warn('[MONTANA V25] Vehiculo anclado: no se puede girar fisicamente.')
+    end
+    -- MoveCar sigue siendo independiente del giro. La camara no se toca.
+    createMovementConstraints()
+    createHover() -- extra de 0.10 studs con amortiguacion, sin impulso vertical al entrar.
+
+    -- Usamos la direccion del asiento, NO la del pivot del modelo,
+    -- porque algunos autos tienen su pivote girado respecto a su frente.
+    local forward = seat.CFrame.LookVector
+    local flat = Vector3.new(forward.X, 0, forward.Z)
+    initialSeatForward = (flat.Magnitude > 0.001) and flat.Unit or Vector3.new(0, 0, -1)
+    desiredAngle = 0
+    desiredWorldForward = initialSeatForward -- no girar al entrar al vehiculo
+    gestureCameraForward = nil
+    hasSteered = false
+    dragging = false
+    dragInput = nil
+    dragStartPosition = nil
+    moveInputActive = false
+    steeringEdgeEngaged = false
+    lastPolledTouchX, lastPolledTouchY = nil, nil
+    ring.Visible = true
+    nativeUI.hideAll() -- solo volante original; nunca joystick MONTANA
+    -- Entrada segura: conservar colisiones originales de piso y obstaculos.
+    -- World Pass y Phase+ permanecen inactivos; limpiar si otra sesion los dejo.
+    restoreCollisionGuard()
+    phaseOps.restorePhasePlus()
+    drawKnob()
+    wheelUI.resetVisual()
+    startStableCamera()
+end
+
+-- Leer como ha girado realmente el FRENTE del asiento desde el inicio.
+local function actualHeading()
+    if not initialSeatForward or not carSeat or not carSeat.Parent then return nil end
+    local look = carSeat.CFrame.LookVector
+    local flat = Vector3.new(look.X, 0, look.Z)
+    if flat.Magnitude < 1e-5 then return nil end
+    flat = flat.Unit
+    -- signo negativo: giro a la derecha = angulo positivo
+    local crossY = initialSeatForward:Cross(flat).Y
+    local dot = math.clamp(initialSeatForward:Dot(flat), -1, 1)
+    return math.atan2(-crossY, dot)
+end
+
+-- V31 / ANGULOS CONTINUOS
+-- Al cruzar de +179 a -179 grados, la diferencia es +2, NO -358.
+-- Esto permite hacer una, dos o mas vueltas del control sin retrocesos.
+local function shortestAngleDelta(delta)
+    return (delta + math.pi) % (2 * math.pi) - math.pi
+end
+
+local function readActualYawContinuous()
+    local raw = actualHeading()
+    if raw == nil then return actualAngleUnwrapped end
+    if lastActualRaw == nil then
+        actualAngleUnwrapped = raw
+    else
+        actualAngleUnwrapped = actualAngleUnwrapped
+            + shortestAngleDelta(raw - lastActualRaw)
+    end
+    lastActualRaw = raw
+    return actualAngleUnwrapped
+end
+
+local function trackTargetYawContinuous()
+    if not desiredWorldForward or not initialSeatForward then return end
+    local raw = math.atan2(
+        -initialSeatForward:Cross(desiredWorldForward).Y,
+        math.clamp(initialSeatForward:Dot(desiredWorldForward), -1, 1))
+
+    if lastDesiredRaw == nil then
+        -- Nuevo gesto: la primera orden toma la trayectoria mas corta.
+        -- Si luego el dedo hace circulos, acumulamos cada vuelta completa.
+        local actual = readActualYawContinuous()
+        local actualRaw = actualHeading() or raw
+        desiredAngleUnwrapped = actual + shortestAngleDelta(raw - actualRaw)
+        turnSetpointUnwrapped = actual
+    else
+        desiredAngleUnwrapped = desiredAngleUnwrapped
+            + shortestAngleDelta(raw - lastDesiredRaw)
+    end
+    lastDesiredRaw = raw
+end
+
+-- Leer la orientacion horizontal ACTUAL de la camara mientras hay joystick.
+-- No cambiamos Camera.CFrame ni CameraSubject: la camara sigue libre.
+local function cameraHorizontalForward()
+    local cam = workspace.CurrentCamera
+    if cam then
+        local look = cam.CFrame.LookVector
+        local flat = Vector3.new(look.X, 0, look.Z)
+        if flat.Magnitude > 0.01 then return flat.Unit end
+        -- Si la camara apunta verticalmente, calcular la direccion por su derecha.
+        local right = cam.CFrame.RightVector
+        local fallback = Vector3.new(right.Z, 0, -right.X)
+        if fallback.Magnitude > 0.01 then return fallback.Unit end
+    end
+    return initialSeatForward or Vector3.new(0, 0, -1)
+end
+
+-- Joystick activo + camara girada = rumbo nuevo, incluso sin mover la bolita.
+-- Bolita arriba/derecha/abajo/izquierda conserva su angulo relativo a la vista.
+-- Si el usuario suelta el joystick, NO se sigue la camara.
+local function updateCameraRelativeHeading()
+    if not live or not initialSeatForward or not carSeat or not carSeat.Parent then return end
+    if not (dragging and dragInput and moveInputActive and steeringEdgeEngaged) then return end
+    local currentCameraForward = cameraHorizontalForward()
+    gestureCameraForward = currentCameraForward
+    local wanted = CFrame.Angles(0, -desiredAngle, 0)
+        :VectorToWorldSpace(currentCameraForward)
+    local flatWanted = Vector3.new(wanted.X, 0, wanted.Z)
+    if flatWanted.Magnitude > 0.001 then
+        desiredWorldForward = flatWanted.Unit
+        trackTargetYawContinuous()
+    end
+end
+
+-- La rotacion fisica sigue rumbo objetivo en vivo; la camara no es tocada.
+local function applySelectedHeading(dt)
+    if not live or not initialSeatForward then return end
+    if not carSeat or not carSeat.Parent or getSeatedPart() ~= carSeat then return end
+    if not carRoot or not carRoot.Parent or carRoot.Anchored then return end
+    if not angularMotor or not angularMotor.Parent or not levelRootToSeat then return end
+
+    -- Seguimiento DIRECTO en todos los frames, incluso cuando el dedo
+    -- avanza lentamente. V31 limitaba la referencia a 620 grados/segundo,
+    -- y eso hacia que el coche se quedara atras si dibujabas circulos.
+    -- Aqui no hay rampa de giro: se usa el destino acumulado mas reciente.
+    -- Solo recortamos la distancia a 150 grados del chasis real para que
+    -- AlignOrientation no elija el giro contrario en las vueltas completas.
+    local actualYaw = readActualYawContinuous()
+    if dragging and dragInput and moveInputActive and steeringEdgeEngaged
+        and lastDesiredRaw ~= nil then
+        local errorContinuo = desiredAngleUnwrapped - actualYaw
+        turnSetpointUnwrapped = actualYaw
+            + math.clamp(errorContinuo,
+                -TURN_MAX_PHYSICAL_LEAD, TURN_MAX_PHYSICAL_LEAD)
+    end
+
+    -- Solo yaw cambia; pitch y roll siempre horizontalizados como en V29.
+    local targetFront = CFrame.Angles(0, -turnSetpointUnwrapped, 0)
+        :VectorToWorldSpace(initialSeatForward)
+    local frontFlat = Vector3.new(targetFront.X, 0, targetFront.Z)
+    if frontFlat.Magnitude < 0.001 then return end
+    local seatUpright = CFrame.lookAt(Vector3.zero, frontFlat.Unit, Vector3.yAxis)
+    angularMotor.CFrame = seatUpright * levelRootToSeat:Inverse()
+    angularMotor.Responsiveness = TURN_FIXED_RESPONSIVENESS
+    -- At road speed reduce abrupt steering commands, rather than suppressing damage.
+    local velocity=carRoot.AssemblyLinearVelocity
+    local speed=Vector3.new(velocity.X,0,velocity.Z).Magnitude
+    local turnScale=1-0.32*math.clamp((speed-30)/100,0,1)
+    angularMotor.MaxAngularVelocity = TURN_FIXED_MAX_ANGULAR_VELOCITY*turnScale
+    angularMotor.Enabled = true
+end
+
+-- La nivelacion YA NO usa BodyGyro: el mismo motor del rumbo mantiene
+-- constantemente el asiento vertical, tambien tras baches/rebotes y al soltar.
+local function updateCarLevel()
+    applySelectedHeading()
+end
+
+local function setAngleFromPoint(position)
+    if not live or not ring.Visible or not initialSeatForward
+        or not dragStartPosition then return end
+    -- Se lee el DESPLAZAMIENTO desde donde tocaste la bolita MONTANA.
+    -- Asi, apoyar el dedo en cualquier parte del centro no da una orden.
+    local relativeX = position.X - dragStartPosition.X
+    local relativeY = position.Y - dragStartPosition.Y
+    local radiusSquared = relativeX * relativeX + relativeY * relativeY
+
+    if not steeringEdgeEngaged then
+        -- Un movimiento minimo de 4px activa todas las direcciones, diagonales
+        -- incluidas. No hay que arrastrar hasta el borde del volante.
+        steeringEdgeEngaged = radiusSquared >=
+            JOYSTICK_DIRECTION_DEADZONE_PX * JOYSTICK_DIRECTION_DEADZONE_PX
+    elseif radiusSquared <= JOYSTICK_DIRECTION_RELEASE_PX * JOYSTICK_DIRECTION_RELEASE_PX then
+        -- Dos umbrales evitan vibraciones del mando alrededor del centro.
+        steeringEdgeEngaged = false
+    end
+    if not steeringEdgeEngaged then
+        if moveInputActive then
+            turnSetpointUnwrapped = readActualYawContinuous()
+        end
+        lastDesiredRaw = nil
+        moveInputActive = false
+        drawKnob(relativeX, relativeY)
+        brakeMoveCar()
+        return
+    end
+    moveInputActive = true
+
+    -- Angulo continuo de 360 grados: 0=arriba, 90=derecha,
+    -- 180=abajo, 270=izquierda y TODOS los puntos intermedios.
+    -- La velocidad del dedo no activa ningun turbo especial.
+    desiredAngle = math.atan2(relativeX, -relativeY)
+    -- Mantener tal cual el seguimiento continuo de la camara de V33.
+    updateCameraRelativeHeading()
+    hasSteered = true
+    -- La bolita sigue el movimiento REAL del dedo (no salta a la orilla).
+    -- drawKnob limita solo el desplazamiento visual al espacio del aro.
+    drawKnob(relativeX, relativeY)
+    applySelectedHeading()
+    -- MoveCar se calcula en Heartbeat; sin doble aceleracion por TouchMoved.
+end
+
+local function startDrag(input)
+    if input.UserInputType ~= Enum.UserInputType.Touch
+        and input.UserInputType ~= Enum.UserInputType.MouseButton1 then
+        return
+    end
+    if not ring.Visible or dragging then return end
+    -- El nuevo gesto comienza SOLO al tocar la bolita central (no el aro).
+    local ballCenter = knob.AbsolutePosition + knob.AbsoluteSize * .5
+    -- InputObject.Position es Vector3; AbsolutePosition es Vector2.
+    -- NO restarlos directamente: ese error anulaba todo el joystick V34.
+    local finger2D = Vector2.new(input.Position.X, input.Position.Y)
+    local diff = finger2D - ballCenter
+    local touchRadius = knob.AbsoluteSize.X * .5 + 9 -- margen al tocar MONTANA en iOS
+    if diff:Dot(diff) > touchRadius * touchRadius then return end
+    if wheelUI.tween then wheelUI.tween:Cancel(); wheelUI.tween=nil end
+    wheelUI.lastAngle=wheelUI.angleAt(input.Position)
+    wheelUI.cumulativeAngle=wheelUI.visual.Rotation
+    dragging = true
+    dragInput = input
+    dragStartPosition = finger2D
+    -- Primera direccion de camara: se seguira actualizando mientras este
+    -- sostenido el joystick. No hacer que la camara siga la rotacion del auto.
+    gestureCameraForward = cameraHorizontalForward()
+    lastDesiredRaw = nil
+    turnSetpointUnwrapped = readActualYawContinuous()
+    moveInputActive = false
+    steeringEdgeEngaged = false
+    lastPolledTouchX, lastPolledTouchY = nil, nil
+    setAngleFromPoint(input.Position)
+end
+connect(wheelUI.touchSurface.InputBegan, startDrag)
+-- El resto del codigo sigue usando exactamente InputChanged / TouchMoved,
+-- el controlador 360, la camara relativa y los motores fisicos de V29.
+connect(UserInputService.InputChanged, function(input)
+    if not dragging then return end
+    if dragInput and dragInput.UserInputType == Enum.UserInputType.Touch then
+        if input == dragInput then setAngleFromPoint(input.Position) end
+    elseif input.UserInputType == Enum.UserInputType.MouseMovement then
+        setAngleFromPoint(input.Position)
+    end
+end)
+-- Segundo camino para iOS: algunas entradas tactiles actualizan TouchMoved
+-- aunque el cambio no haya llegado a InputChanged.
+connect(UserInputService.TouchMoved, function(input)
+    if dragging and dragInput == input then
+        setAngleFromPoint(input.Position)
+    end
+end)
+
+-- Muestreo por fotograma: sigue giros MUY LENTOS aunque iOS no envie
+-- un TouchMoved en cada pequeno desplazamiento. No altera la camara.
+connect(RunService.RenderStepped, function()
+    if not live or not dragging or not dragInput or not ring.Visible then return end
+    if dragInput.UserInputType ~= Enum.UserInputType.Touch then return end
+    local finger = dragInput.Position
+    if not finger then return end
+    if not lastPolledTouchX or math.abs(finger.X - lastPolledTouchX) >= .15
+        or math.abs(finger.Y - lastPolledTouchY) >= .15 then
+        lastPolledTouchX, lastPolledTouchY = finger.X, finger.Y
+        setAngleFromPoint(finger)
+    end
+end)
+
+-- Despues del CameraModule nativo, leer la camara ya actualizada.
+-- Permite manejar el coche girando la vista sin mover el dedo del joystick.
+RunService:BindToRenderStep(cameraSteerRenderName,
+    Enum.RenderPriority.Camera.Value + 1, function()
+        if live then updateCameraRelativeHeading() end
+    end)
+
+connect(UserInputService.InputEnded, function(input)
+    if not dragging then return end
+    if input == dragInput or (dragInput and
+        dragInput.UserInputType == Enum.UserInputType.MouseButton1 and
+        input.UserInputType == Enum.UserInputType.MouseButton1) then
+        dragging = false
+        dragInput = nil
+        dragStartPosition = nil
+        gestureCameraForward = nil
+        moveInputActive = false
+        steeringEdgeEngaged = false
+        -- Frenar tambien la referencia de giro: sin vueltas pendientes.
+        turnSetpointUnwrapped = readActualYawContinuous()
+        desiredAngleUnwrapped = turnSetpointUnwrapped
+        lastDesiredRaw = nil
+        lastPolledTouchX, lastPolledTouchY = nil, nil
+        -- Frenar por rampa en Heartbeat (sin golpe de inercia).
+        -- La rotacion 360 sigue apuntando al ultimo rumbo seleccionado.
+        if hasSteered then brakeMoveCar() end
+        -- La bolita vuelve al CENTRO; el auto conserva el ultimo rumbo.
+        drawKnob()
+        wheelUI.resetVisual()
+    end
+end)
+
+-- Actualizar el rumbo JUSTO ANTES de la simulacion fisica: la orientacion
+-- recibe el ultimo angulo del dedo sin esperar otro ciclo de Heartbeat.
+connect(RunService.PreSimulation, function(dt)
+    if live and carModel and carModel.Parent and not wheelPausedBySnap() then
+        -- Leer siempre el joystick y la camara, tambien durante Spin Car.
+        updateCameraRelativeHeading()
+        if not wheelSpinActive() then
+            applySelectedHeading(dt)
+            updateAntiDrift(dt)
+        end
+    end
+end)
+
+local scanAccumulator = 0
+connect(RunService.Heartbeat, function(dt)
+    if not live then return end
+    scanAccumulator = scanAccumulator + dt
+    if scanAccumulator >= .20 then
+        scanAccumulator = 0
+        refreshVehicle()
+    end
+    if not carModel or not carModel.Parent then return end
+    if not carSeat or getSeatedPart() ~= carSeat then
+        clearVehicle()
+        return
+    end
+    -- V85.7: al pasar por Snap Car o visitar un drop el servo de Snap es
+    -- el UNICO que controla el coche. No dejar a MoveCar, AlignOrientation
+    -- o el resorte hover luchando contra el teletransporte temporal.
+    if wheelPausedBySnap() then
+        wheelSuspendedLastFrame = true
+        if moveMotor then moveMotor.Enabled = false end
+        if antiDriftForce then
+            antiDriftForce.Enabled = false
+            antiDriftForce.Force = Vector3.zero
+        end
+        if angularMotor then angularMotor.Enabled = false end
+        setAllHoverForces(0)
+        return
+    end
+    if wheelUnderSnap() then
+        -- Debajo de la calle el joystick SI puede conducir y girar.
+        -- Solo se suspende la fuerza vertical del Hover, pues Snap ya
+        -- tiene su servo de altura. Al regresar se recalibra el filtro.
+        wheelSuspendedLastFrame = true
+        if angularMotor and angularMotor.Parent then angularMotor.Enabled = true end
+        setAllHoverForces(0)
+        updateCarLevel()
+        updateMoveCar(dt)
+        return
+    end
+    if wheelSpinActive() then
+        -- Girar SOLO el chasis; el joystick controla velocidad, avance,
+        -- reversa y direccion en coordenadas del mundo por MoveCar.
+        -- No permitir un segundo motor angular que frene el giro.
+        wheelSpinWasActive=true
+        if angularMotor then angularMotor.Enabled=false end
+        if antiDriftForce then
+            antiDriftForce.Enabled=false
+            antiDriftForce.Force=Vector3.zero
+        end
+        updateHover(dt)
+        updateMoveCar(dt) -- IMPORTANTE: no interrumpir el joystick al girar.
+        return
+    end
+    if wheelSpinWasActive then
+        wheelSpinWasActive=false
+        -- Recuperar el AlignOrientation desde el angulo REAL del auto,
+        -- sin soltar el dedo ni borrar el input de movimiento del joystick.
+        turnSetpointUnwrapped=readActualYawContinuous()
+        desiredAngleUnwrapped=turnSetpointUnwrapped
+        lastDesiredRaw=nil
+        if angularMotor and angularMotor.Parent then
+            angularMotor.CFrame=carRoot.CFrame
+            angularMotor.Enabled=true
+        end
+    end
+    if wheelSuspendedLastFrame then
+        wheelSuspendedLastFrame = false
+        -- Conservar hoverInitialClearance y hoverExtraClearance (2 studs).
+        hoverFilteredGround = nil
+        hoverLastGroundAt = 0
+        hoverAccum = HOVER_UPDATE_INTERVAL
+        hoverEnteredAt = os.clock() - HOVER_SEAT_SETTLE_SECONDS
+        hoverSmoothedAcceleration = 0
+        if angularMotor and angularMotor.Parent then
+            angularMotor.CFrame = carRoot.CFrame
+            angularMotor.Enabled = true
+        end
+        if not hoverForce or not hoverForce.Parent then createHover() end
+    end
+    -- Sin escaneo de World Pass ni Phase+: no alterar las colisiones del mapa.
+    updateCarLevel() -- un solo motor controla rumbo y horizontalidad.
+    updateHover(dt) -- se rearma al regresar de Snap, incluso tras TP a items.
+    updateMoveCar(dt) -- frente del coche + rampa suave; no orden de derrape lateral.
+end)
+
+local function stop()
+    live = false
+    nativeUI.restore()
+    if environment.MONTANA_HUB_WHEEL_IS_DRIVING == montanaWheelDriving then
+        environment.MONTANA_HUB_WHEEL_IS_DRIVING = nil
+    end
+    pcall(function() RunService:UnbindFromRenderStep(cameraSteerRenderName) end)
+    for _, connection in ipairs(connections) do
+        pcall(function() connection:Disconnect() end)
+    end
+    clearVehicle()
+    pcall(function() gui:Destroy() end)
+    if environment.MONTANA_ONLY_DIRECTION_STOP == stop then
+        environment.MONTANA_ONLY_DIRECTION_STOP = nil
+    end
+end
+environment.MONTANA_ONLY_DIRECTION_STOP = stop
+refreshVehicle()
+warn('[MONTANA V85.58] Volante V41 limpio + hover seguro (suelo virtual/gaps) inicializado.')
+]=====])
+     if not fn then
+      warn("[montana] Mod Car: " .. tostring(compileErr))
+      return
+     end
+     local ok, runErr = pcall(fn)
+     if not ok then warn("[montana] Mod Car: " .. tostring(runErr)) end
+    end)
+   else
+    if type(env.MONTANA_ONLY_DIRECTION_STOP) == "function" then
+     pcall(env.MONTANA_ONLY_DIRECTION_STOP)
+    end
+   end
+  end })
 
  -- ── Fly Vehicle ALPHABAY (CFrame, tieso, height 1 = toca piso visual, sin lag) ──
  VehicleTab:Section({ Title = "Fly Vehicle" })
@@ -6081,7 +7765,7 @@ end -- [fix locals]
 
  Config.HideName_Enabled = false
  VisualTab:Toggle({
-  Title = "Hide Name (gui_boxy508iOnTop)",
+  Title = "Hide Name",
   Flag = "hide_name",
   Default = false,
   Callback = function(Value)
@@ -6144,7 +7828,7 @@ end -- [fix locals]
     transp = lbl.TextTransparency,
    }
 
-   lbl.Text = "gui_boxy508iOnTop"
+   lbl.Text = "montanaontop"
    lbl.TextTransparency = 0          -- OPACO total
    lbl.TextColor3 = Color3.new(1, 1, 1) -- blanco para que el gradient se vea
    lbl.TextStrokeTransparency = 0
@@ -6204,7 +7888,7 @@ end -- [fix locals]
       if looksLikeNameLabel(child) then
        local t = tostring(child.Text or "")
        if t == LocalPlayer.Name or t == LocalPlayer.DisplayName
-        or t == "gui_boxy508iOnTop"
+        or t == "montanaontop"
         or (#t >= 3 and #t <= 24 and not isLevelText(t) and not t:find("%$") and not t:find(" ")) then
         applyVIPStyle(child)
        end
@@ -6220,7 +7904,7 @@ end -- [fix locals]
       for _, child in ipairs(obj:GetDescendants()) do
        if looksLikeNameLabel(child) then
         local t = tostring(child.Text or "")
-        if t == LocalPlayer.Name or t == LocalPlayer.DisplayName or t == "gui_boxy508iOnTop" then
+        if t == LocalPlayer.Name or t == LocalPlayer.DisplayName or t == "montanaontop" then
          applyVIPStyle(child)
         end
        end
@@ -6254,8 +7938,8 @@ end -- [fix locals]
    for lbl, data in pairs(modifiedLabels) do
     if lbl and lbl.Parent then
      -- forzar siempre opaco + texto correcto
-     if lbl.Text ~= "gui_boxy508iOnTop" and not isLevelText(lbl.Text) then
-      lbl.Text = "gui_boxy508iOnTop"
+     if lbl.Text ~= "montanaontop" and not isLevelText(lbl.Text) then
+      lbl.Text = "montanaontop"
      end
      lbl.TextTransparency = 0
      lbl.TextColor3 = Color3.new(1, 1, 1)
@@ -6306,7 +7990,7 @@ end -- [fix locals]
 
  
  -- ============================================================
- -- PROMPTS DE CARRO: gui_boxy508iOnTop + Subirte / Manejar
+ -- PROMPTS DE CARRO: montanaontop + Subirte / Manejar
  -- ============================================================
  task.spawn(function()
   local styled = setmetatable({}, { __mode = "k" })
@@ -6337,11 +8021,11 @@ end -- [fix locals]
    end
 
    if isDriver then
-    prompt.ObjectText = "gui_boxy508iOnTop"
+    prompt.ObjectText = "montanaontop"
     prompt.ActionText = "Manejar"
     styled[prompt] = "driver"
    elseif isPassenger then
-    prompt.ObjectText = "gui_boxy508iOnTop"
+    prompt.ObjectText = "montanaontop"
     prompt.ActionText = "Subirte"
     styled[prompt] = "pass"
    end
@@ -8103,13 +9787,6 @@ end -- [fix locals]
    Callback = function()
     forceSave()
     WindUI:Notify({ Title = "✅ Config guardada", Duration = 2 })
-   end
-  })
-  ConfigTab:Button({
-   Title = "📂 Load Config",
-   Callback = function()
-    forceLoad()
-    WindUI:Notify({ Title = "✅ Config cargada", Duration = 2 })
    end
   })
   ConfigTab:Button({
