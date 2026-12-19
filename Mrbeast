@@ -347,6 +347,9 @@ local function safeLoadUrl(url)
  return nil
 end
 
+-- Tabla compartida entre el selector Normal/God Mode y el hub (antes era nil fuera del hub)
+local Config = {}
+
 local function Loadgui_boxy508i()
  if not game:IsLoaded() then
   repeat task.wait() until game:IsLoaded()
@@ -382,7 +385,8 @@ local function Loadgui_boxy508i()
 -- ══════════════════════════════════════════════
 --  NET / REMOTES
 -- ══════════════════════════════════════════════
- local v_u_1 = {}
+ do -- [fix locals] 
+local v_u_1 = {}
  local v2 = game.ReplicatedStorage:WaitForChild("Remotes")
  local v_u_3 = {
   send = v2:WaitForChild("Send"),
@@ -454,6 +458,7 @@ v_u_1.send("issue", "On connect failed for client")
   end
   v_u_1.hook("ping", function() return true end)
  end
+end -- [fix locals]
 -- ══════════════════════════════════════════════
 --  SERVICIOS Y REFERENCIAS
 -- ══════════════════════════════════════════════
@@ -596,7 +601,8 @@ return
  if CoreGui:FindFirstChild("gui_boxy508iButton") then
   CoreGui.gui_boxy508iButton:Destroy()
  end
- local HubGui = Instance.new("ScreenGui")
+ do -- [fix locals] 
+local HubGui = Instance.new("ScreenGui")
  HubGui.Name = "gui_boxy508iButton"
  HubGui.Parent = CoreGui
  HubGui.IgnoreGuiInset = true
@@ -654,6 +660,7 @@ return
    end
   end
  end)
+end -- [fix locals]
 
 -- ══════════════════════════════════════════════
 --  ██  GENERAL TAB  ██
@@ -741,7 +748,8 @@ return
  -- ══════════════════════════════════════════════
 
  -- Fly Jump
- local EnabledFlyJump = false
+ do -- [fix locals] 
+local EnabledFlyJump = false
  MainTab:Toggle({
   Title = "Fly Jump", Flag = "Fly", Value = false,
   Callback = function(Value) EnabledFlyJump = Value end
@@ -785,10 +793,12 @@ return
  RunService.Heartbeat:Connect(function()
   if EnabledFlyJump and holdingSpace then doFlyJump() end
  end)
+end -- [fix locals]
 
  -- SPIN
  local EnabledSpin = false
- local SpinAngle = 0
+ do -- [fix locals] 
+local SpinAngle = 0
  local SPIN_SPEED = 0.65
  local SpinConn = nil
  local function forceSpinOrientation()
@@ -855,6 +865,7 @@ return
   Value = { Min = 0.05, Max = 3, Default = 0.65 },
   Callback = function(Value) SPIN_SPEED = Value end
  })
+end -- [fix locals]
 
  -- Infinite Stamina
  local EnabledInfiniteStamina = false
@@ -930,7 +941,7 @@ return
 -- ══════════════════════════════════════════════
 --  CONFIG TABLE (local, no _G exposure)
 -- ══════════════════════════════════════════════
-local Config = {}
+Config = Config or {} -- compartido con el selector de modo (declarado arriba)
 
  Config.AutoRecolectMansion = false
  local AUTO_RECOLECT_RANGE = 400
@@ -1458,7 +1469,8 @@ local Config = {}
   _RarityCache[dropName] = rarity
   return rarity
  end
- local function IsBlacklisted(item)
+ do -- [fix locals] 
+local function IsBlacklisted(item)
   if not item or not Config.BlacklistRarity or #Config.BlacklistRarity == 0 then return false end
   local dropName = item:GetAttribute("ItemName") or item.Name
   if not dropName then return false end
@@ -1566,6 +1578,7 @@ local Config = {}
    if value then pcall(sweepAllDrops) end
   end
  })
+end -- [fix locals]
  MainTab:Slider({
   Title = "Pick Range", Flag = "pick_range",
   Step = 5,
@@ -1621,7 +1634,7 @@ local Config = {}
  local antiKillEnabled = false
  local isFlickering = false
  local underMapPos = nil
- Config.m_sq2cvdx0AKWater = nil
+ Config.AKWater = nil
  local function getHRP()
   local char = LocalPlayer.Character
   return char and char:FindFirstChild("HumanoidRootPart")
@@ -1649,7 +1662,7 @@ local Config = {}
    local exclude = {}
    local char = LocalPlayer.Character
    if char then table.insert(exclude, char) end
-   if Config.m_4eqomlb6AKWater then table.insert(exclude, Config.m_4eqomlb6AKWater) end
+   if Config.AKWater then table.insert(exclude, Config.AKWater) end
    params.FilterDescendantsInstances = exclude
    local y = math.max(pos.Y + 20, 80)
    local lowest = nil
@@ -1671,7 +1684,7 @@ local Config = {}
   end)
   local targetY = groundY - 10
   underMapPos = CFrame.new(pos.X, targetY, pos.Z)
-  local w = Config.m_komfik43AKWater
+  local w = Config.AKWater
   if not (w and w.Parent) then
    w = Instance.new("Part")
    w.Name = "ak_u02u2ri8"
@@ -1684,7 +1697,7 @@ local Config = {}
    w.Material = Enum.Material.SmoothPlastic
    w.CastShadow = false
    w.Parent = workspace
-   Config.m_elk2lotkAKWater = w
+   Config.AKWater = w
   end
   w.CFrame = CFrame.new(pos.X, targetY - 1.5, pos.Z)
   root.AssemblyLinearVelocity = Vector3.new(0, -25, 0)
@@ -1730,7 +1743,7 @@ local Config = {}
       base.Y,
       base.Z + math.sin(angle) * radius
      )
-     local w = Config.m_riyrq4jxAKWater
+     local w = Config.AKWater
      if w and w.Parent then
       w.CFrame = CFrame.new(dest.X, base.Y - 1.5, dest.Z)
      end
@@ -1769,8 +1782,8 @@ local Config = {}
     if hm and hm.Health <= 0 then
      isFlickering = false
      underMapPos = nil
-     if Config.m_p43kuv4nAKWater then pcall(function() Config.m_p43kuv4nAKWater:Destroy() end) end
-     Config.m_p43kuv4nAKWater = nil
+     if Config.AKWater then pcall(function() Config.AKWater:Destroy() end) end
+     Config.AKWater = nil
      return
     end
     if not antiKillEnabled then
@@ -1781,7 +1794,7 @@ local Config = {}
       end
       underMapPos = nil
      end
-     if Config.m_p43kuv4nAKWater then pcall(function() Config.m_p43kuv4nAKWater:Destroy() end) end; Config.m_p43kuv4nAKWater = nil
+     if Config.AKWater then pcall(function() Config.AKWater:Destroy() end) end; Config.AKWater = nil
      isFlickering = false
      return
     end
@@ -1813,7 +1826,7 @@ local Config = {}
       end
       underMapPos = nil
      end
-     if Config.m_p43kuv4nAKWater then pcall(function() Config.m_p43kuv4nAKWater:Destroy() end) end; Config.m_p43kuv4nAKWater = nil
+     if Config.AKWater then pcall(function() Config.AKWater:Destroy() end) end; Config.AKWater = nil
      isFlickering = false
      if WasAntiLockEnabled then
       Config.AntiLock = true
@@ -1836,7 +1849,7 @@ local Config = {}
   Config.AimShotCount = 0
   Config.AimLastAmmo = nil
   Config.AimingTarget = nil
-  Config._m_b0fqjjkvCharGen = (Config._m_b0fqjjkvCharGen or 0)
+  Config._CharGen = (Config._CharGen or 0)
 
   local function resetCombatFlags()
    Config._asReloading = false
@@ -1857,9 +1870,9 @@ local Config = {}
    -- 1) AntiKill / flicker
    isFlickering = false
    underMapPos = nil
-   if Config.m_b0fqjjkvAKWater then
-    pcall(function() Config.m_b0fqjjkvAKWater:Destroy() end)
-    Config.m_b0fqjjkvAKWater = nil
+   if Config.AKWater then
+    pcall(function() Config.AKWater:Destroy() end)
+    Config.AKWater = nil
    end
    -- 2) Flags de combate (causa #1 de "no hago daño / no se gastan balas")
    resetCombatFlags()
@@ -1886,8 +1899,8 @@ local Config = {}
   end)
 
   LocalPlayer.CharacterAdded:Connect(function(newChar)
-   Config._m_64o069h3CharGen = (Config._m_64o069h3CharGen or 0) + 1
-   local gen = Config._m_64o069h3CharGen
+   Config._CharGen = (Config._CharGen or 0) + 1
+   local gen = Config._CharGen
    hardCleanup("CharacterAdded")
 
    -- Actualizar refs globales del source
@@ -1897,7 +1910,7 @@ local Config = {}
     hum = newChar:WaitForChild("Humanoid", 12)
     hrp = newChar:WaitForChild("HumanoidRootPart", 12)
    end)
-   if gen ~= Config._m_e0y21hg7CharGen then return end -- respawn intermedio
+   if gen ~= Config._CharGen then return end -- respawn intermedio
    if not hum or not hrp then
 return
    end
@@ -1914,7 +1927,7 @@ return
 
    -- Spin: solo si el usuario lo tiene ON y es el mismo char
    task.delay(0.35, function()
-    if gen ~= Config._m_jphwaf6yCharGen then return end
+    if gen ~= Config._CharGen then return end
     if LocalPlayer.Character ~= newChar then return end
     if EnabledSpin then
      pcall(function()
@@ -1931,7 +1944,7 @@ return
 
    -- Segunda pasada por si AntiKill o ragdoll re-bloquearon
    task.delay(1.0, function()
-    if gen ~= Config._m_wpp5rpsfCharGen then return end
+    if gen ~= Config._CharGen then return end
     if LocalPlayer.Character ~= newChar then return end
     resetCombatFlags()
     isFlickering = false
@@ -2057,7 +2070,8 @@ end)
  snap_BackStroke.Thickness = 1
  snap_BackStroke.Parent = snap_BackBtn
 
- local snap_DepthLabel = Instance.new("TextLabel")
+ do -- [fix locals] 
+local snap_DepthLabel = Instance.new("TextLabel")
  snap_DepthLabel.Size = UDim2.new(1, -20, 0, 20)
  snap_DepthLabel.Position = UDim2.new(0, 10, 0, 142)
  snap_DepthLabel.BackgroundTransparency = 1
@@ -2179,11 +2193,13 @@ end)
   snap_MainFrame.Visible = true
   snap_FloatingGui.Enabled = false
  end)
+end -- [fix locals]
 
  -- ==========================================
  -- 6. SNAP (Y-lock limpio, estilo video)
  -- ==========================================
- local snap_surfaceY = nil
+ do -- [fix locals] 
+local snap_surfaceY = nil
  local snap_targetY = nil
  local snap_returning = false
 
@@ -2303,6 +2319,7 @@ end)
   snap_surfaceY = nil
   snap_setActive(false)
  end)
+end -- [fix locals]
 
 -- ══════════════════════════════════════════════
 --  ██  COMBAT TAB  ██
@@ -3261,10 +3278,10 @@ end)
      underMapPos = nil
     end
     pcall(function()
-     if Config.m_fff1aqzkAKWater then
-      Config.m_fff1aqzkAKWater:Destroy()
+     if Config.AKWater then
+      Config.AKWater:Destroy()
      end
-     Config.m_fff1aqzkAKWater = nil
+     Config.AKWater = nil
     end)
    end
   end
@@ -3637,7 +3654,8 @@ end)
  })
 
  -- Gun Mod
- local GunModSettings = { Enabled = false, accuracy = 1, range = 100, Recoil = 1, fire_rate = 0.1, reload_time = 2, automatic = false }
+ do -- [fix locals] 
+local GunModSettings = { Enabled = false, accuracy = 1, range = 100, Recoil = 1, fire_rate = 0.1, reload_time = 2, automatic = false }
  local function FindFireRateAttribute(gun)
   if not gun then return nil end
   if gun:GetAttribute("fire_rate") ~= nil then return "fire_rate" end
@@ -3755,6 +3773,7 @@ end)
   Backpack  = Client:WaitForChild("Backpack")
   StopAllRealtimeMonitors()
  end)
+end -- [fix locals]
 
 -- ══════════════════════════════════════════════
 --  ██  VEHICLE TAB  ██
@@ -5280,12 +5299,12 @@ end)
 
 local VisualTab = Window:Tab({ Title = "VISUAL", Icon = "eye" })
 VisualTab:Section({ Title = "ESP" })
-Config.ESPm_rstxwmj8_Enabled = false
+Config.ESPVisual_Enabled = false
 VisualTab:Toggle({
  Title = "ESP Visual",
  Flag = "esp_visual_main",
  Default = false,
- Callback = function(Value) Config.ESPm_gt2qjvrk_Enabled = Value end
+ Callback = function(Value) Config.ESPVisual_Enabled = Value end
 })
 
 -- ── ESP Health Billboard (barra vertical fija, visible en TODOS los ángulos) ──
@@ -5298,8 +5317,8 @@ VisualTab:Toggle({
   Config.ESPHealthBillboard = Value
   if not Value then
    pcall(function()
-    if type(Config._m_7kxjmv4cClearHealthESP) == "function" then
-     Config._m_hjaec5lyClearHealthESP()
+    if type(Config._ClearHealthESP) == "function" then
+     Config._ClearHealthESP()
     end
    end)
   end
@@ -5314,8 +5333,8 @@ VisualTab:Toggle({
  Default = false,
  Callback = function(Value)
   Config.ESPBox_Enabled = Value == true
-  if not Config.ESPBox_Enabled and type(Config._m_xnq1hsuhClearBoxESP) == "function" then
-   pcall(Config._m_kpwbec0zClearBoxESP)
+  if not Config.ESPBox_Enabled and type(Config._ClearBoxESP) == "function" then
+   pcall(Config._ClearBoxESP)
   end
  end
 })
@@ -5355,7 +5374,7 @@ task.spawn(function()
   boxes[plr] = nil
  end
 
- Config._m_c4xso81iClearBoxESP = function()
+ Config._ClearBoxESP = function()
   for plr in pairs(boxes) do destroyBox(plr) end
  end
 
@@ -5407,7 +5426,7 @@ task.spawn(function()
 
  RunService.Heartbeat:Connect(function()
   if not Config.ESPBox_Enabled then
-   if next(boxes) then Config._m_5z93emvnClearBoxESP() end
+   if next(boxes) then Config._ClearBoxESP() end
    return
   end
   local now = tick()
@@ -5550,7 +5569,7 @@ task.spawn(function()
   end
  end
 
- Config._m_xmbjrlszClearHealthESP = function()
+ Config._ClearHealthESP = function()
   for plr, _ in pairs(cache) do
    destroyESP(plr)
   end
@@ -5832,7 +5851,7 @@ task.spawn(function()
   local _espMyRoot = nil
   local _espMyRootTick = 0
   RunService.RenderStepped:Connect(function()
-   if not Config.ESPm_9tgkxs0t_Enabled then
+   if not Config.ESPVisual_Enabled then
     if _espWasOn then
      _espWasOn = false
      for plr in pairs(guiCache) do pcall(destroyESP, plr) end
@@ -5929,7 +5948,8 @@ end)
  Config.ChamsEnabled = false
  Config.AimingTarget = Config.AimingTarget or nil  -- ya puede estar seteado por SilentAim
 
- local ChamsFolder = Instance.new("Folder")
+ do -- [fix locals] 
+local ChamsFolder = Instance.new("Folder")
  ChamsFolder.Name = "m_8ufe9mf5Chams"
  ChamsFolder.Parent = CoreGui
 
@@ -6055,6 +6075,7 @@ end)
    end
   end
  })
+end -- [fix locals]
 
  VisualTab:Toggle({ Title = "ESP Zone", Flag = "esp_zone", Default = true, Callback = function(Value) Config.ESPZone_Enabled = Value end })
 
@@ -6365,7 +6386,8 @@ end)
  local av = {}  -- player -> BillboardGui
  local au = {}  -- item registry (mesh/name key -> info)
 
- local at = {
+ do -- [fix locals] 
+local at = {
   Common    = Color3.fromRGB(255, 255, 255),
   Uncommon  = Color3.fromRGB(99, 255, 52),
   UnCommon  = Color3.fromRGB(99, 255, 52),
@@ -7814,6 +7836,7 @@ end)
    end
   end
  })
+end -- [fix locals]
 
 -- ══════════════════════════════════════════════
 --  ██  SPECTATE TAB  ██
@@ -8027,7 +8050,7 @@ end)
      AutoShootEnabled = Config.AutoShootEnabled == true,
      AutoShootDelay = tonumber(Config.AutoShootDelay) or 0.04,
      AutoReloadEnabled = Config.AutoReloadEnabled == true,
-     ESPm_zydrsjlv_Enabled = Config.ESPm_zydrsjlv_Enabled == true,
+     ESPVisual_Enabled = Config.ESPVisual_Enabled == true,
      SafeFriendUserIds = ids,
     }
     local json = HttpService:JSONEncode(data)
@@ -8062,7 +8085,7 @@ end)
     if t.AutoShootEnabled ~= nil then Config.AutoShootEnabled = t.AutoShootEnabled == true end
     if t.AutoShootDelay ~= nil then Config.AutoShootDelay = tonumber(t.AutoShootDelay) or 0.04 end
     if t.AutoReloadEnabled ~= nil then Config.AutoReloadEnabled = t.AutoReloadEnabled ~= false end
-    if t.ESPm_q1j029qx_Enabled ~= nil then Config.ESPm_q1j029qx_Enabled = t.ESPm_q1j029qx_Enabled == true end
+    if t.ESPVisual_Enabled ~= nil then Config.ESPVisual_Enabled = t.ESPVisual_Enabled == true end
     if type(t.SafeFriendUserIds) == "table" then
      Config.SafeFriendUserIds = {}
      for i = 1, #t.SafeFriendUserIds do
@@ -8273,7 +8296,7 @@ local function applyGodMode()
      end
     end)
     Config.Bypass = true
-    Config.m_hrv3vodeGodBypass = true
+    Config.GodBypass = true
    end
 
    pcall(function()
@@ -8403,14 +8426,14 @@ local function showModeSelector(onDone)
 
  normalBtn.MouseButton1Click:Connect(function()
   destroyUI(function()
-   Config.m_1gru7mlkEntryMode = "normal"
+   Config.EntryMode = "normal"
    startAfterSplash()
    if onDone then onDone("normal") end
   end)
  end)
  godBtn.MouseButton1Click:Connect(function()
   destroyUI(function()
-   Config.m_ab5vnq5pEntryMode = "god"
+   Config.EntryMode = "god"
    applyGodMode()
    if onDone then onDone("god") end
   end)
